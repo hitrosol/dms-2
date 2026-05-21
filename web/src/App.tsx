@@ -1,19 +1,10 @@
-import { useState } from 'react'
-import './App.css'
+import { useAuth } from './app/auth/AuthContext';
+import { LoginPage } from './app/auth/LoginPage';
+import { Layout } from './app/shell/Layout';
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <h1>DMS-2</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-      </div>
-    </>
-  )
+export default function App() {
+  const { user, ready, menus } = useAuth();
+  if (!ready) return <div className="p-8">Loading…</div>;
+  if (!user && menus.length === 0) return <LoginPage />;
+  return <Layout />;
 }
-
-export default App
