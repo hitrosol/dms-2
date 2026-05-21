@@ -2,25 +2,24 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './app/auth/AuthContext';
 import { LoginPage } from './app/auth/LoginPage';
+import { ChangePasswordPage } from './app/auth/ChangePasswordPage';
 import { Layout } from './app/shell/Layout';
 
 const AdminModule = lazy(() => import('./modules/core'));
 
 export default function App() {
-  const { user, ready, menus } = useAuth();
+  const { user, ready, menus, mustChangePassword } = useAuth();
   if (!ready) return <div className="p-8">Loading…</div>;
-
   const authenticated = menus.length > 0 || !!user;
   if (!authenticated) return <LoginPage />;
+  if (mustChangePassword) return <ChangePasswordPage />;
 
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/admin/users" replace />} />
         <Route path="/admin/*" element={
-          <Suspense fallback={<div>Loading…</div>}>
-            <AdminModule />
-          </Suspense>
+          <Suspense fallback={<div>Loading…</div>}><AdminModule /></Suspense>
         } />
       </Route>
     </Routes>
