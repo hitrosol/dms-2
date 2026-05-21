@@ -51,3 +51,37 @@ func TestRegistry_GetByName(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, m, got)
 }
+
+func TestResolve_SimpleDependency(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&fakeMod{name: "core"})
+	_ = reg.Register(&fakeMod{name: "dms", deps: []string{"attachment", "core"}})
+	_ = reg.Register(&fakeMod{name: "attachment", deps: []string{"core"}})
+	order, err := reg.Resolve()
+	require.NoError(t, err)
+	names := names(order)
+	assert.Equal(t, []string{"core", "attachment", "dms"}, names)
+}
+
+func TestResolve_MissingDependency(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&fakeMod{name: "dms", deps: []string{"core"}})
+	_, err := reg.Resolve()
+	assert.ErrorIs(t, err, ErrMissingDependency)
+}
+
+func TestResolve_CycleDetected(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&fakeMod{name: "a", deps: []string{"b"}})
+	_ = reg.Register(&fakeMod{name: "b", deps: []string{"a"}})
+	_, err := reg.Resolve()
+	assert.ErrorIs(t, err, ErrCycle)
+}
+
+func names(mods []Module) []string {
+	out := make([]string, len(mods))
+	for i, m := range mods {
+		out[i] = m.Name()
+	}
+	return out
+}
