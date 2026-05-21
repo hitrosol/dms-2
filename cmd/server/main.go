@@ -77,6 +77,7 @@ func main() {
 	router.Route("/api/v1", func(r chi.Router) {
 		modulekit.MountAll(r, ordered)
 	})
+	router.Handle("/*", httpserver.StaticHandler())
 
 	srv := httpserver.New(":"+cfg.Port, router, logger)
 
