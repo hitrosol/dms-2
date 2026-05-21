@@ -25,14 +25,14 @@ func (r *Repository) Create(ctx context.Context, id []byte, userID int64, ua str
 	row := r.db.QueryRow(ctx, `
 		INSERT INTO core_sessions (id, user_id, user_agent, ip_address, expires_at)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, user_id, user_agent, ip_address, created_at, last_seen_at, expires_at, revoked_at
+		RETURNING id, user_id, user_agent, host(ip_address)::text, created_at, last_seen_at, expires_at, revoked_at
 	`, id, userID, uaArg, ipArg, expires)
 	return scan(row)
 }
 
 func (r *Repository) Get(ctx context.Context, id []byte) (*Session, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, user_id, user_agent, ip_address, created_at, last_seen_at, expires_at, revoked_at
+		SELECT id, user_id, user_agent, host(ip_address)::text, created_at, last_seen_at, expires_at, revoked_at
 		FROM core_sessions WHERE id=$1
 	`, id)
 	s, err := scan(row)
@@ -63,7 +63,7 @@ func (r *Repository) RevokeAllForUser(ctx context.Context, userID int64) error {
 
 func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Session, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, user_id, user_agent, ip_address, created_at, last_seen_at, expires_at, revoked_at
+		SELECT id, user_id, user_agent, host(ip_address)::text, created_at, last_seen_at, expires_at, revoked_at
 		FROM core_sessions WHERE user_id=$1 ORDER BY created_at DESC
 	`, userID)
 	if err != nil { return nil, err }

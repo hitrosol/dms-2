@@ -58,7 +58,7 @@ func (r *Repository) List(ctx context.Context, p ListParams) ([]*Entry, string, 
 		}
 	}
 	q := `
-		SELECT id, occurred_at, user_id, module, action, resource_type, resource_id, ip_address, user_agent, metadata, success, error_message
+		SELECT id, occurred_at, user_id, module, action, resource_type, resource_id, host(ip_address)::text, user_agent, metadata, success, error_message
 		FROM core_audit_log
 		WHERE ($1::BIGINT IS NULL OR user_id = $1)
 		  AND ($2::TEXT IS NULL OR module = $2)

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
@@ -59,6 +60,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrLocked):
 			apierror.Write(w, r, apierror.Locked("account locked"))
 		default:
+			slog.ErrorContext(r.Context(), "login internal error", "err", err)
 			apierror.Write(w, r, apierror.Internal(err))
 		}
 		return
