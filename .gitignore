@@ -21,6 +21,9 @@ yarn-debug.log*
 .DS_Store
 Thumbs.db
 
+# Claude Code local settings
+/.claude/
+
 # Superpowers session data (mockups, brainstorm state)
 /.superpowers/
 
