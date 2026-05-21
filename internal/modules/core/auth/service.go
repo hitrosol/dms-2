@@ -27,10 +27,31 @@ type SessionRepoAPI interface {
 	Create(ctx context.Context, id []byte, userID int64, ua string, ip net.IP, ttl time.Duration) (*session.Session, error)
 }
 
+type UserRepoPasswordAPI interface {
+	UserRepoAPI
+	Get(ctx context.Context, id int64) (*user.User, error)
+	UpdatePasswordHash(ctx context.Context, id int64, hash string, mustChange bool) error
+}
+
+type SessionRepoExtendedAPI interface {
+	SessionRepoAPI
+	Revoke(ctx context.Context, id []byte) error
+	RevokeAllForUser(ctx context.Context, userID int64) error
+}
+
 type ServiceConfig struct {
-	AbsoluteTimeout   time.Duration
-	MaxFailedAttempts int
-	LockoutMinutes    int
+	AbsoluteTimeout    time.Duration
+	MaxFailedAttempts  int
+	LockoutMinutes     int
+}
+
+type PasswordOps struct {
+	users    UserRepoPasswordAPI
+	sessions SessionRepoExtendedAPI
+}
+
+func NewPasswordOps(u UserRepoPasswordAPI, s SessionRepoExtendedAPI) *PasswordOps {
+	return &PasswordOps{users: u, sessions: s}
 }
 
 type Service struct {
@@ -44,6 +65,16 @@ func NewService(u UserRepoAPI, s SessionRepoAPI, cfg ServiceConfig) *Service {
 	return &Service{users: u, sessions: s, cfg: cfg}
 }
 
+func (s *Service) UsePasswordOps(p *PasswordOps) { s.passwords = p }
+
+// PasswordsForLogout exposes the session-revoke surface for logout in handler.
+func (s *Service) Sessions() SessionRepoExtendedAPI {
+	if s.passwords != nil {
+		return s.passwords.sessions
+	}
+	return nil
+}
+
 type LoginResult struct {
 	UserID             int64
 	SessionID          []byte
@@ -53,7 +84,6 @@ type LoginResult struct {
 func (s *Service) Login(ctx context.Context, username, password, ua string, ip net.IP) (*LoginResult, error) {
 	u, err := s.users.GetByUsername(ctx, username)
 	if err != nil {
-		// Always run a dummy bcrypt to avoid timing oracle on username
 		_ = crypto.VerifyPassword("$2a$12$abcdefghijklmnopqrstuv", password)
 		return nil, ErrInvalidCredentials
 	}
@@ -80,5 +110,47 @@ func (s *Service) Login(ctx context.Context, username, password, ua string, ip n
 	return &LoginResult{UserID: u.ID, SessionID: sid, MustChangePassword: u.MustChangePassword}, nil
 }
 
-// PasswordOps is a forward declaration; populated in Task 26.
-type PasswordOps struct{}
+func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next string) error {
+	if s.passwords == nil {
+		return errors.New("auth: password ops not wired")
+	}
+	u, err := s.passwords.users.Get(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !crypto.VerifyPassword(u.PasswordHash, current) {
+		return ErrInvalidCredentials
+	}
+	hash, err := crypto.HashPassword(next)
+	if err != nil {
+		return err
+	}
+	if err := s.passwords.users.UpdatePasswordHash(ctx, userID, hash, false); err != nil {
+		return err
+	}
+	return s.passwords.sessions.RevokeAllForUser(ctx, userID)
+}
+
+func (s *Service) ResetPassword(ctx context.Context, userID int64) (string, error) {
+	if s.passwords == nil {
+		return "", errors.New("auth: password ops not wired")
+	}
+	temp, err := crypto.RandomBase64URL(9) // produces 12 chars
+	if err != nil {
+		return "", err
+	}
+	if len(temp) > 12 {
+		temp = temp[:12]
+	}
+	hash, err := crypto.HashPassword(temp)
+	if err != nil {
+		return "", err
+	}
+	if err := s.passwords.users.UpdatePasswordHash(ctx, userID, hash, true); err != nil {
+		return "", err
+	}
+	if err := s.passwords.sessions.RevokeAllForUser(ctx, userID); err != nil {
+		return "", err
+	}
+	return temp, nil
+}
