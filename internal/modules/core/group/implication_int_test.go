@@ -42,11 +42,11 @@ func TestEffectiveGroups_Transitive(t *testing.T) {
 	// Create person+user via raw SQL to avoid circular imports
 	var pid int64
 	require.NoError(t, pool.QueryRow(ctx,
-		`INSERT INTO core_persons (full_name, email) VALUES ('Test','test_impl@x.com') RETURNING id`,
+		`INSERT INTO core_partner (full_name, email) VALUES ('Test','test_impl@x.com') RETURNING id`,
 	).Scan(&pid))
 	var uid int64
 	require.NoError(t, pool.QueryRow(ctx,
-		`INSERT INTO core_users (person_id, username, password_hash) VALUES ($1,'tuser','x') RETURNING id`,
+		`INSERT INTO core_user (partner_id, username, password_hash) VALUES ($1,'tuser','x') RETURNING id`,
 		pid,
 	).Scan(&uid))
 

@@ -23,7 +23,7 @@ func (f *fakeRepo) Create(_ context.Context, personID int64, username, hash stri
 	if _, ok := f.username[username]; ok {
 		return nil, ErrUsernameTaken
 	}
-	u := &User{ID: f.nextID, PersonID: personID, Username: username, PasswordHash: hash, Active: true}
+	u := &User{ID: f.nextID, PartnerID: personID, Username: username, PasswordHash: hash, Active: true}
 	f.users[u.ID] = u
 	f.username[username] = u.ID
 	f.nextID++
@@ -59,7 +59,7 @@ func (f *fakeRepo) Delete(_ context.Context, id int64) error {
 func TestUserService_Create_PasswordHashed(t *testing.T) {
 	repo := newFakeRepo()
 	svc := NewService(repo)
-	u, err := svc.Create(context.Background(), CreateInput{PersonID: 1, Username: "andi", Password: "longenoughpw"})
+	u, err := svc.Create(context.Background(), CreateInput{PartnerID: 1, Username: "andi", Password: "longenoughpw"})
 	require.NoError(t, err)
 	assert.NotEqual(t, "longenoughpw", u.PasswordHash)
 	assert.NotEmpty(t, u.PasswordHash)
@@ -67,7 +67,7 @@ func TestUserService_Create_PasswordHashed(t *testing.T) {
 
 func TestUserService_Create_ValidationError(t *testing.T) {
 	svc := NewService(newFakeRepo())
-	_, err := svc.Create(context.Background(), CreateInput{PersonID: 1, Username: "ab", Password: "short"})
+	_, err := svc.Create(context.Background(), CreateInput{PartnerID: 1, Username: "ab", Password: "short"})
 	var vErr *ValidationError
 	assert.True(t, errors.As(err, &vErr))
 }

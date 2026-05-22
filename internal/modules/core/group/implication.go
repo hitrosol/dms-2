@@ -24,9 +24,9 @@ func (r *ImplicationRepo) Add(ctx context.Context, parentID, childID int64) erro
 	var exists bool
 	err := r.db.QueryRow(ctx, `
 		WITH RECURSIVE reach AS (
-			SELECT implied_group_id AS id FROM core_group_implications WHERE group_id = $1
+			SELECT implied_group_id AS id FROM core_group_implication WHERE group_id = $1
 			UNION
-			SELECT i.implied_group_id FROM core_group_implications i
+			SELECT i.implied_group_id FROM core_group_implication i
 			JOIN reach r ON r.id = i.group_id
 		)
 		SELECT EXISTS (SELECT 1 FROM reach WHERE id = $2)
@@ -38,14 +38,14 @@ func (r *ImplicationRepo) Add(ctx context.Context, parentID, childID int64) erro
 		return ErrImplicationCycle
 	}
 	_, err = r.db.Exec(ctx, `
-		INSERT INTO core_group_implications (group_id, implied_group_id) VALUES ($1,$2)
+		INSERT INTO core_group_implication (group_id, implied_group_id) VALUES ($1,$2)
 		ON CONFLICT DO NOTHING
 	`, parentID, childID)
 	return err
 }
 
 func (r *ImplicationRepo) Remove(ctx context.Context, parentID, childID int64) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM core_group_implications WHERE group_id=$1 AND implied_group_id=$2`, parentID, childID)
+	_, err := r.db.Exec(ctx, `DELETE FROM core_group_implication WHERE group_id=$1 AND implied_group_id=$2`, parentID, childID)
 	return err
 }
 
@@ -53,13 +53,13 @@ func (r *ImplicationRepo) Remove(ctx context.Context, parentID, childID int64) e
 func (r *ImplicationRepo) EffectiveGroups(ctx context.Context, userID int64) ([]int64, error) {
 	rows, err := r.db.Query(ctx, `
 		WITH RECURSIVE direct AS (
-			SELECT group_id FROM core_user_groups WHERE user_id = $1
+			SELECT group_id FROM core_user_group WHERE user_id = $1
 		),
 		closure AS (
 			SELECT group_id FROM direct
 			UNION
 			SELECT i.implied_group_id
-			FROM core_group_implications i
+			FROM core_group_implication i
 			JOIN closure c ON c.group_id = i.group_id
 		)
 		SELECT DISTINCT group_id FROM closure

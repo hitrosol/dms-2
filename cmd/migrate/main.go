@@ -58,7 +58,7 @@ func main() {
 		logger.Info("all migrations applied")
 
 	case "status":
-		rows, err := pool.Query(ctx, `SELECT module_name, MAX(version) FROM core_module_migrations GROUP BY module_name`)
+		rows, err := pool.Query(ctx, `SELECT module_name, MAX(version) FROM core_module_migration GROUP BY module_name`)
 		if err != nil {
 			logger.Error("query", "err", err)
 			os.Exit(1)

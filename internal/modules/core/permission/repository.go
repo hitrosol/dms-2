@@ -12,7 +12,7 @@ func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
 func (r *Repository) Upsert(ctx context.Context, p Permission) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO core_permissions (code, module, resource, action, description)
+		INSERT INTO core_permission (code, module, resource, action, description)
 		VALUES ($1,$2,$3,$4,$5)
 		ON CONFLICT (code) DO UPDATE SET
 			module = EXCLUDED.module,
@@ -24,7 +24,7 @@ func (r *Repository) Upsert(ctx context.Context, p Permission) error {
 }
 
 func (r *Repository) List(ctx context.Context) ([]Permission, error) {
-	rows, err := r.db.Query(ctx, `SELECT code, module, resource, action, description, created_at FROM core_permissions ORDER BY code`)
+	rows, err := r.db.Query(ctx, `SELECT code, module, resource, action, description, created_at FROM core_permission ORDER BY code`)
 	if err != nil { return nil, err }
 	defer rows.Close()
 	var out []Permission
@@ -37,17 +37,17 @@ func (r *Repository) List(ctx context.Context) ([]Permission, error) {
 }
 
 func (r *Repository) GrantToGroup(ctx context.Context, groupID int64, code string) error {
-	_, err := r.db.Exec(ctx, `INSERT INTO core_group_permissions (group_id, permission_code) VALUES ($1,$2) ON CONFLICT DO NOTHING`, groupID, code)
+	_, err := r.db.Exec(ctx, `INSERT INTO core_group_permission (group_id, permission_code) VALUES ($1,$2) ON CONFLICT DO NOTHING`, groupID, code)
 	return err
 }
 
 func (r *Repository) RevokeFromGroup(ctx context.Context, groupID int64, code string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM core_group_permissions WHERE group_id=$1 AND permission_code=$2`, groupID, code)
+	_, err := r.db.Exec(ctx, `DELETE FROM core_group_permission WHERE group_id=$1 AND permission_code=$2`, groupID, code)
 	return err
 }
 
 func (r *Repository) ListForGroup(ctx context.Context, groupID int64) ([]string, error) {
-	rows, err := r.db.Query(ctx, `SELECT permission_code FROM core_group_permissions WHERE group_id=$1 ORDER BY permission_code`, groupID)
+	rows, err := r.db.Query(ctx, `SELECT permission_code FROM core_group_permission WHERE group_id=$1 ORDER BY permission_code`, groupID)
 	if err != nil { return nil, err }
 	defer rows.Close()
 	var out []string

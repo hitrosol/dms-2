@@ -76,7 +76,7 @@ func listPendingMigrations(fsys fs.FS, currentVersion int) ([]Migration, error) 
 // Called once at the very start of boot (before any module migration).
 func EnsureMigrationsTable(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS core_module_migrations (
+		CREATE TABLE IF NOT EXISTS core_module_migration (
 			module_name VARCHAR(50) NOT NULL,
 			version INT NOT NULL,
 			name VARCHAR(255) NOT NULL,
@@ -84,7 +84,7 @@ func EnsureMigrationsTable(ctx context.Context, pool *pgxpool.Pool) error {
 			checksum VARCHAR(64) NOT NULL,
 			PRIMARY KEY (module_name, version)
 		);
-		CREATE TABLE IF NOT EXISTS core_modules (
+		CREATE TABLE IF NOT EXISTS core_module (
 			name VARCHAR(50) PRIMARY KEY,
 			state VARCHAR(20) NOT NULL,
 			installed_version VARCHAR(20) NOT NULL,
@@ -104,7 +104,7 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, m Module) error {
 	// Look up current version
 	var maxV *int
 	err := pool.QueryRow(ctx,
-		`SELECT MAX(version) FROM core_module_migrations WHERE module_name=$1`,
+		`SELECT MAX(version) FROM core_module_migration WHERE module_name=$1`,
 		m.Name(),
 	).Scan(&maxV)
 	if err != nil {
@@ -131,7 +131,7 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, m Module) error {
 				return fmt.Errorf("apply %s/%d_%s: %w", m.Name(), p.Version, p.Name, err)
 			}
 			_, err := tx.Exec(ctx,
-				`INSERT INTO core_module_migrations (module_name, version, name, checksum) VALUES ($1,$2,$3,$4)`,
+				`INSERT INTO core_module_migration (module_name, version, name, checksum) VALUES ($1,$2,$3,$4)`,
 				m.Name(), p.Version, p.Name, p.Checksum,
 			)
 			return err
@@ -141,23 +141,23 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, m Module) error {
 		}
 	}
 
-	// Upsert core_modules row
+	// Upsert core_module row
 	_, err = pool.Exec(ctx, `
-		INSERT INTO core_modules (name, state, installed_version, available_version)
+		INSERT INTO core_module (name, state, installed_version, available_version)
 		VALUES ($1,'installed',$2,$2)
 		ON CONFLICT (name) DO UPDATE
 		SET installed_version = EXCLUDED.installed_version,
 		    available_version = EXCLUDED.available_version,
 		    state = 'installed',
-		    upgraded_at = CASE WHEN core_modules.installed_version <> EXCLUDED.installed_version
-		                       THEN NOW() ELSE core_modules.upgraded_at END
+		    upgraded_at = CASE WHEN core_module.installed_version <> EXCLUDED.installed_version
+		                       THEN NOW() ELSE core_module.upgraded_at END
 	`, m.Name(), m.Version())
 	return err
 }
 
 func verifyAppliedChecksums(ctx context.Context, pool *pgxpool.Pool, m Module) error {
 	rows, err := pool.Query(ctx,
-		`SELECT version, checksum FROM core_module_migrations WHERE module_name=$1`,
+		`SELECT version, checksum FROM core_module_migration WHERE module_name=$1`,
 		m.Name(),
 	)
 	if err != nil {

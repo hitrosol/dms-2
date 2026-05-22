@@ -23,7 +23,7 @@ func mountHandler(t *testing.T) (chi.Router, *fakeRepo) {
 
 func TestUserHandler_Create(t *testing.T) {
 	r, _ := mountHandler(t)
-	body, _ := json.Marshal(CreateInput{PersonID: 1, Username: "andi", Password: "longenoughpw"})
+	body, _ := json.Marshal(CreateInput{PartnerID: 1, Username: "andi", Password: "longenoughpw"})
 	req := httptest.NewRequest("POST", "/users", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -37,7 +37,7 @@ func TestUserHandler_Create(t *testing.T) {
 func TestUserHandler_Create_DuplicateReturns409(t *testing.T) {
 	r, repo := mountHandler(t)
 	_, _ = repo.Create(context.Background(), 1, "andi", "h")
-	body, _ := json.Marshal(CreateInput{PersonID: 1, Username: "andi", Password: "longenoughpw"})
+	body, _ := json.Marshal(CreateInput{PartnerID: 1, Username: "andi", Password: "longenoughpw"})
 	req := httptest.NewRequest("POST", "/users", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)

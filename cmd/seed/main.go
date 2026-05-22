@@ -33,7 +33,7 @@ func main() {
 
 	// Check if any user exists.
 	var count int64
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM core_users`).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM core_user`).Scan(&count); err != nil {
 		logger.Error("count users", "err", err)
 		os.Exit(1)
 	}

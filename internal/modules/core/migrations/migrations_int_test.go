@@ -44,13 +44,13 @@ func TestMigrationUpDownUp(t *testing.T) {
 	var count int
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT COUNT(*) FROM pg_tables WHERE tablename LIKE 'core\_%' ESCAPE '\'
-		   AND tablename NOT IN ('core_module_migrations', 'core_modules')`,
+		   AND tablename NOT IN ('core_module_migration', 'core_module')`,
 	).Scan(&count))
 	require.Equal(t, 0, count, "expected no core schema tables after down migration")
 
 	// Clear migration history to test idempotency
 	require.NoError(t, db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `TRUNCATE TABLE core_module_migrations`)
+		_, err := tx.Exec(ctx, `TRUNCATE TABLE core_module_migration`)
 		return err
 	}))
 

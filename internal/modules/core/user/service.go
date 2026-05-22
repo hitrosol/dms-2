@@ -41,7 +41,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.repo.Create(ctx, in.PersonID, in.Username, hash)
+	return s.repo.Create(ctx, in.PartnerID, in.Username, hash)
 }
 
 func (s *Service) Get(ctx context.Context, id int64) (*User, error) {

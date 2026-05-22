@@ -16,7 +16,7 @@ func (r *Repository) Upsert(ctx context.Context, module, code, label, icon, rout
 	var parentID *int64
 	if parentCode != "" {
 		var pid int64
-		err := r.db.QueryRow(ctx, `SELECT id FROM core_menus WHERE module=$1 AND code=$2`, module, parentCode).Scan(&pid)
+		err := r.db.QueryRow(ctx, `SELECT id FROM core_menu WHERE module=$1 AND code=$2`, module, parentCode).Scan(&pid)
 		if err == nil {
 			parentID = &pid
 		}
@@ -27,7 +27,7 @@ func (r *Repository) Upsert(ctx context.Context, module, code, label, icon, rout
 
 	var id int64
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO core_menus (module, code, parent_id, label, icon, route, sequence, is_app)
+		INSERT INTO core_menu (module, code, parent_id, label, icon, route, sequence, is_app)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		ON CONFLICT (module, code) DO UPDATE SET
 			parent_id=EXCLUDED.parent_id, label=EXCLUDED.label,
@@ -40,15 +40,15 @@ func (r *Repository) Upsert(ctx context.Context, module, code, label, icon, rout
 
 // AssignGroups replaces the set of allowed groups for a menu by group codes.
 func (r *Repository) AssignGroups(ctx context.Context, menuID int64, groupCodes []string) error {
-	if _, err := r.db.Exec(ctx, `DELETE FROM core_menu_groups WHERE menu_id=$1`, menuID); err != nil {
+	if _, err := r.db.Exec(ctx, `DELETE FROM core_menu_group WHERE menu_id=$1`, menuID); err != nil {
 		return err
 	}
 	if len(groupCodes) == 0 {
 		return nil
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO core_menu_groups (menu_id, group_id)
-		SELECT $1, id FROM core_groups WHERE code = ANY($2)
+		INSERT INTO core_menu_group (menu_id, group_id)
+		SELECT $1, id FROM core_group WHERE code = ANY($2)
 		ON CONFLICT DO NOTHING
 	`, menuID, groupCodes)
 	return err
@@ -56,15 +56,15 @@ func (r *Repository) AssignGroups(ctx context.Context, menuID int64, groupCodes 
 
 // AssignPermissions replaces required permissions for a menu.
 func (r *Repository) AssignPermissions(ctx context.Context, menuID int64, perms []string) error {
-	if _, err := r.db.Exec(ctx, `DELETE FROM core_menu_permissions WHERE menu_id=$1`, menuID); err != nil {
+	if _, err := r.db.Exec(ctx, `DELETE FROM core_menu_permission WHERE menu_id=$1`, menuID); err != nil {
 		return err
 	}
 	if len(perms) == 0 {
 		return nil
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO core_menu_permissions (menu_id, permission_code)
-		SELECT $1, code FROM core_permissions WHERE code = ANY($2)
+		INSERT INTO core_menu_permission (menu_id, permission_code)
+		SELECT $1, code FROM core_permission WHERE code = ANY($2)
 		ON CONFLICT DO NOTHING
 	`, menuID, perms)
 	return err
@@ -75,22 +75,22 @@ func (r *Repository) AssignPermissions(ctx context.Context, menuID int64, perms 
 func (r *Repository) ListVisibleForUser(ctx context.Context, userID int64, isSuper bool) ([]*Menu, error) {
 	q := `
 		SELECT m.id, m.module, m.code, m.parent_id, m.label, m.icon, m.route, m.sequence, m.is_app, m.active
-		FROM core_menus m
+		FROM core_menu m
 		WHERE m.active = TRUE
 		  AND ($2 = TRUE OR (
-			NOT EXISTS (SELECT 1 FROM core_menu_groups mg WHERE mg.menu_id = m.id)
+			NOT EXISTS (SELECT 1 FROM core_menu_group mg WHERE mg.menu_id = m.id)
 			OR EXISTS (
-				SELECT 1 FROM core_menu_groups mg
-				JOIN core_user_groups ug ON ug.group_id = mg.group_id
+				SELECT 1 FROM core_menu_group mg
+				JOIN core_user_group ug ON ug.group_id = mg.group_id
 				WHERE mg.menu_id = m.id AND ug.user_id = $1
 			)
 		  ))
 		  AND ($2 = TRUE OR NOT EXISTS (
-			SELECT 1 FROM core_menu_permissions mp
+			SELECT 1 FROM core_menu_permission mp
 			WHERE mp.menu_id = m.id
 			  AND mp.permission_code NOT IN (
-				SELECT DISTINCT gp.permission_code FROM core_group_permissions gp
-				JOIN core_user_groups ug ON ug.group_id = gp.group_id
+				SELECT DISTINCT gp.permission_code FROM core_group_permission gp
+				JOIN core_user_group ug ON ug.group_id = gp.group_id
 				WHERE ug.user_id = $1
 			  )
 		  ))

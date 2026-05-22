@@ -88,16 +88,16 @@ func (c *Checker) load(ctx context.Context, userID int64) (userPerms, error) {
 	// 1. Effective groups (transitive)
 	groupRows, err := c.db.Query(ctx, `
 		WITH RECURSIVE direct AS (
-			SELECT g.id, g.code FROM core_groups g
-			JOIN core_user_groups ug ON g.id = ug.group_id
+			SELECT g.id, g.code FROM core_group g
+			JOIN core_user_group ug ON g.id = ug.group_id
 			WHERE ug.user_id = $1
 		),
 		closure AS (
 			SELECT id, code FROM direct
 			UNION
 			SELECT g.id, g.code
-			FROM core_groups g
-			JOIN core_group_implications i ON g.id = i.implied_group_id
+			FROM core_group g
+			JOIN core_group_implication i ON g.id = i.implied_group_id
 			JOIN closure c ON c.id = i.group_id
 		)
 		SELECT id, code FROM closure
@@ -129,7 +129,7 @@ func (c *Checker) load(ctx context.Context, userID int64) (userPerms, error) {
 
 	// 2. Permissions for those groups
 	rows, err := c.db.Query(ctx, `
-		SELECT DISTINCT permission_code FROM core_group_permissions WHERE group_id = ANY($1)
+		SELECT DISTINCT permission_code FROM core_group_permission WHERE group_id = ANY($1)
 	`, groupIDs)
 	if err != nil {
 		return userPerms{}, err
