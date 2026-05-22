@@ -58,12 +58,13 @@ func (m *Module) MountRoutes(r chi.Router) {
 	wsHandler := workspace.NewHandler(m.wsSvc)
 	teamHandler := team.NewHandler(m.teamSvc)
 
+	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),
+	// so this handler is invoked with `r` already scoped under /sp3. Do NOT add
+	// another /sp3 here or routes end up at /api/v1/sp3/sp3/workspace (404).
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
-		r.Route("/sp3", func(r chi.Router) {
-			wsHandler.Mount(r)
-			teamHandler.Mount(r)
-		})
+		wsHandler.Mount(r)
+		teamHandler.Mount(r)
 	})
 }
 
