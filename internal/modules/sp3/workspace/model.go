@@ -1,0 +1,60 @@
+// Package workspace implements the SP3 workspace submodule: workspace CRUD,
+// membership, and per-workspace role assignments (polymorphic principal:
+// user or team).
+package workspace
+
+import (
+	"encoding/json"
+	"time"
+)
+
+type Workspace struct {
+	ID               int64           `json:"id"`
+	Name             string          `json:"name"`
+	Slug             string          `json:"slug"`
+	Description      *string         `json:"description,omitempty"`
+	NumberingPattern string          `json:"numbering_pattern"`
+	Settings         json.RawMessage `json:"settings"`
+	CreatedAt        time.Time       `json:"created_at"`
+	CreatedBy        *int64          `json:"created_by,omitempty"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	UpdatedBy        *int64          `json:"updated_by,omitempty"`
+}
+
+type CreateInput struct {
+	Name             string  `json:"name"              validate:"required,max=255"`
+	Slug             string  `json:"slug"              validate:"required,max=120,alphanumdash"`
+	Description      *string `json:"description"       validate:"omitempty,max=2000"`
+	NumberingPattern *string `json:"numbering_pattern" validate:"omitempty,max=255"`
+}
+
+type UpdateInput struct {
+	Name             *string `json:"name"              validate:"omitempty,max=255"`
+	Description      *string `json:"description"       validate:"omitempty,max=2000"`
+	NumberingPattern *string `json:"numbering_pattern" validate:"omitempty,max=255"`
+}
+
+type RoleAssignment struct {
+	ID            int64     `json:"id"`
+	WorkspaceID   int64     `json:"workspace_id"`
+	Role          string    `json:"role"`
+	PrincipalType string    `json:"principal_type"` // "user" or "team"
+	PrincipalID   int64     `json:"principal_id"`
+	GrantedAt     time.Time `json:"granted_at"`
+	GrantedBy     *int64    `json:"granted_by,omitempty"`
+}
+
+type Member struct {
+	WorkspaceID int64     `json:"workspace_id"`
+	UserID      int64     `json:"user_id"`
+	AddedAt     time.Time `json:"added_at"`
+	AddedBy     *int64    `json:"added_by,omitempty"`
+}
+
+// ResolvedRoles is the result of resolving a user's roles in a workspace,
+// including direct user grants merged with team-based grants.
+type ResolvedRoles struct {
+	WorkspaceID int64    `json:"workspace_id"`
+	UserID      int64    `json:"user_id"`
+	Roles       []string `json:"roles"` // distinct, sorted
+}
