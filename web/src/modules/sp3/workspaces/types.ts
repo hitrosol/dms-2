@@ -1,0 +1,69 @@
+export interface Workspace {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  numbering_pattern: string;
+  settings: Record<string, unknown>;
+  created_at: string;
+  created_by?: number;
+  updated_at: string;
+  updated_by?: number;
+}
+
+export interface WorkspaceMember {
+  workspace_id: number;
+  user_id: number;
+  added_at: string;
+  added_by?: number;
+}
+
+export type WorkspaceRole = 'drafter' | 'reviewer' | 'approver' | 'admin_sp3' | 'user';
+export type PrincipalType = 'user' | 'team';
+
+export interface RoleAssignment {
+  id: number;
+  workspace_id: number;
+  role: WorkspaceRole;
+  principal_type: PrincipalType;
+  principal_id: number;
+  granted_at: string;
+  granted_by?: number;
+}
+
+export interface ResolvedRoles {
+  workspace_id: number;
+  user_id: number;
+  roles: WorkspaceRole[];
+}
+
+export interface Team {
+  id: number;
+  workspace_id: number;
+  name: string;
+  description?: string;
+  created_at: string;
+  created_by?: number;
+  updated_at: string;
+  updated_by?: number;
+}
+
+export interface TeamMember {
+  team_id: number;
+  user_id: number;
+  added_at: string;
+  added_by?: number;
+}
+
+export interface CreateWorkspaceInput {
+  name: string;
+  slug: string;
+  description?: string;
+  numbering_pattern?: string;
+}
+
+export interface UpdateWorkspaceInput {
+  name?: string;
+  description?: string;
+  numbering_pattern?: string;
+}
