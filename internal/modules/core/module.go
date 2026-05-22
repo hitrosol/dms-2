@@ -16,7 +16,7 @@ import (
 	"dms-2/internal/modules/core/group"
 	"dms-2/internal/modules/core/menu"
 	"dms-2/internal/modules/core/permission"
-	"dms-2/internal/modules/core/person"
+	"dms-2/internal/modules/core/partner"
 	"dms-2/internal/modules/core/session"
 	"dms-2/internal/modules/core/setting"
 	"dms-2/internal/modules/core/user"
@@ -29,7 +29,7 @@ var migrationsFS embed.FS
 type Module struct {
 	deps modulekit.Deps
 
-	personSvc    *person.Service
+	partnerSvc   *partner.Service
 	userSvc      *user.Service
 	groupSvc     *group.Service
 	authSvc      *auth.Service
@@ -63,7 +63,7 @@ func (m *Module) Settings() []modulekit.SettingDefault   { return settingsCatalo
 func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.deps = deps
 
-	personRepo := person.NewRepository(deps.DB)
+	partnerRepo := partner.NewRepository(deps.DB)
 	m.userRepo = user.NewRepository(deps.DB)
 	m.sessionRepo = session.NewRepository(deps.DB)
 	groupRepo := group.NewRepository(deps.DB)
@@ -76,7 +76,7 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.auditRepo = audit.NewRepository(deps.DB)
 	m.auditLogger = audit.NewLogger(m.auditRepo)
 
-	m.personSvc = person.NewService(personRepo)
+	m.partnerSvc = partner.NewService(partnerRepo)
 	m.userSvc = user.NewService(m.userRepo)
 	m.groupSvc = group.NewService(groupRepo)
 
@@ -140,7 +140,8 @@ func (m *Module) PostBootSync(ctx context.Context, mods []modulekit.Module) erro
 }
 
 func (m *Module) MountRoutes(r chi.Router) {
-	personHandler := person.NewHandler(m.personSvc)
+	// TODO Task 14: wire partner handler — placeholder until handler.go is created
+	_ = m.partnerSvc
 	userHandler := user.NewHandler(m.userSvc)
 	groupHandler := group.NewHandler(m.groupSvc)
 	permHandler := permission.NewHandler(m.permRepo, m.checker)
@@ -156,7 +157,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
 
-		personHandler.Mount(r)
+		// partnerHandler.Mount(r) — TODO Task 14
 		userHandler.Mount(r)
 		groupHandler.Mount(r)
 		permHandler.Mount(r)
