@@ -20,11 +20,10 @@ CREATE TABLE sp3_workspace (
   numbering_pattern VARCHAR(255) NOT NULL DEFAULT '{TYPE}/{DEPT}/{YYYY}/{NNN}',
   settings_json     JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by        BIGINT REFERENCES core_user(id),
+  created_by        BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_by        BIGINT REFERENCES core_user(id)
+  updated_by        BIGINT REFERENCES core_user(id) ON DELETE SET NULL
 );
-CREATE INDEX idx_sp3_workspace_slug ON sp3_workspace(slug);
 
 CREATE TRIGGER trg_sp3_workspace_audit
   BEFORE INSERT OR UPDATE ON sp3_workspace
@@ -39,9 +38,9 @@ CREATE TABLE sp3_team (
   name          VARCHAR(150) NOT NULL,
   description   TEXT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by    BIGINT REFERENCES core_user(id),
+  created_by    BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_by    BIGINT REFERENCES core_user(id),
+  updated_by    BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   UNIQUE (workspace_id, name)
 );
 CREATE INDEX idx_sp3_team_workspace ON sp3_team(workspace_id);
@@ -57,7 +56,7 @@ CREATE TABLE sp3_workspace_member (
   workspace_id  BIGINT NOT NULL REFERENCES sp3_workspace(id) ON DELETE CASCADE,
   user_id       BIGINT NOT NULL REFERENCES core_user(id) ON DELETE CASCADE,
   added_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  added_by      BIGINT REFERENCES core_user(id),
+  added_by      BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   PRIMARY KEY (workspace_id, user_id)
 );
 CREATE INDEX idx_sp3_workspace_member_user ON sp3_workspace_member(user_id);
@@ -69,7 +68,7 @@ CREATE TABLE sp3_team_member (
   team_id   BIGINT NOT NULL REFERENCES sp3_team(id) ON DELETE CASCADE,
   user_id   BIGINT NOT NULL REFERENCES core_user(id) ON DELETE CASCADE,
   added_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  added_by  BIGINT REFERENCES core_user(id),
+  added_by  BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   PRIMARY KEY (team_id, user_id)
 );
 CREATE INDEX idx_sp3_team_member_user ON sp3_team_member(user_id);
@@ -85,7 +84,7 @@ CREATE TABLE sp3_workspace_role_assignment (
   principal_type  sp3_principal_type NOT NULL,
   principal_id    BIGINT NOT NULL,
   granted_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  granted_by      BIGINT REFERENCES core_user(id),
+  granted_by      BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   UNIQUE (workspace_id, role, principal_type, principal_id)
 );
 CREATE INDEX idx_sp3_wra_workspace_role
