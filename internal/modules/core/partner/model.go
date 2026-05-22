@@ -41,21 +41,6 @@ type Partner struct {
 	UpdatedBy      *int64
 }
 
-type BankAccount struct {
-	ID         int64
-	PartnerID  int64
-	BankName   string
-	AccountNo  string
-	HolderName string
-	Label      *string
-	IsDefault  bool
-	Active     bool
-	CreatedAt  time.Time
-	CreatedBy  *int64
-	UpdatedAt  time.Time
-	UpdatedBy  *int64
-}
-
 type AddressInput struct {
 	Line        *string `json:"line"         validate:"omitempty,max=500"`
 	City        *string `json:"city"         validate:"omitempty,max=100"`
@@ -117,14 +102,6 @@ type UpdateInput struct {
 	Org         *OrgFieldsInput    `json:"organization"`
 	Lang        *string            `json:"lang"     validate:"omitempty,oneof=id en"`
 	Timezone    *string            `json:"timezone" validate:"omitempty,max=50"`
-}
-
-type BankAccountInput struct {
-	BankName   string  `json:"bank_name"   validate:"required,max=100"`
-	AccountNo  string  `json:"account_no"  validate:"required,max=50"`
-	HolderName string  `json:"holder_name" validate:"required,max=255"`
-	Label      *string `json:"label"       validate:"omitempty,max=50"`
-	IsDefault  *bool   `json:"is_default"`
 }
 
 type ListFilter struct {

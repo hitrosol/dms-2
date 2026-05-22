@@ -29,15 +29,6 @@ func (h *Handler) Mount(r chi.Router) {
 			r.Patch("/", h.update)
 			r.Delete("/", h.del)
 			r.Get("/role", h.roles)
-			r.Route("/bank-account", func(r chi.Router) {
-				r.Get("/", h.listBank)
-				r.Post("/", h.createBank)
-				r.Route("/{bank_id}", func(r chi.Router) {
-					r.Patch("/", h.updateBank)
-					r.Delete("/", h.deleteBank)
-					r.Post("/set-default", h.setDefaultBank)
-				})
-			})
 		})
 	})
 }
@@ -144,72 +135,3 @@ func (h *Handler) roles(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, 200, map[string]any{"partner_id": id, "roles": roles})
 }
 
-func (h *Handler) listBank(w http.ResponseWriter, r *http.Request) {
-	id, _ := idParam(r, "id")
-	out, err := h.svc.ListBankAccounts(r.Context(), id)
-	if err != nil {
-		apierror.Write(w, r, err)
-		return
-	}
-	writeOK(w, 200, out)
-}
-
-func (h *Handler) createBank(w http.ResponseWriter, r *http.Request) {
-	id, _ := idParam(r, "id")
-	var in BankAccountInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		apierror.Write(w, r, apierror.BadRequest("invalid body"))
-		return
-	}
-	b, err := h.svc.CreateBankAccount(r.Context(), id, in)
-	if err != nil {
-		apierror.Write(w, r, apierror.BadRequest(err.Error()))
-		return
-	}
-	writeOK(w, 201, b)
-}
-
-func (h *Handler) updateBank(w http.ResponseWriter, r *http.Request) {
-	id, _ := idParam(r, "id")
-	bid, _ := idParam(r, "bank_id")
-	var in BankAccountInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		apierror.Write(w, r, apierror.BadRequest("invalid body"))
-		return
-	}
-	b, err := h.svc.UpdateBankAccount(r.Context(), id, bid, in)
-	if errors.Is(err, ErrNotFound) {
-		apierror.Write(w, r, apierror.NotFound("bank account"))
-		return
-	}
-	if err != nil {
-		apierror.Write(w, r, apierror.BadRequest(err.Error()))
-		return
-	}
-	writeOK(w, 200, b)
-}
-
-func (h *Handler) deleteBank(w http.ResponseWriter, r *http.Request) {
-	id, _ := idParam(r, "id")
-	bid, _ := idParam(r, "bank_id")
-	hard := r.URL.Query().Get("hard") == "true"
-	if err := h.svc.DeleteBankAccount(r.Context(), id, bid, hard); err != nil {
-		apierror.Write(w, r, err)
-		return
-	}
-	w.WriteHeader(204)
-}
-
-func (h *Handler) setDefaultBank(w http.ResponseWriter, r *http.Request) {
-	id, _ := idParam(r, "id")
-	bid, _ := idParam(r, "bank_id")
-	if err := h.svc.SetDefaultBankAccount(r.Context(), id, bid); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			apierror.Write(w, r, apierror.NotFound("bank account"))
-			return
-		}
-		apierror.Write(w, r, err)
-		return
-	}
-	writeOK(w, 200, map[string]bool{"set_default": true})
-}

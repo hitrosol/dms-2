@@ -6,7 +6,6 @@ DROP TRIGGER IF EXISTS trg_audit ON core_menu;
 DROP TRIGGER IF EXISTS trg_audit ON core_permission;
 DROP TRIGGER IF EXISTS trg_audit ON core_group;
 DROP TRIGGER IF EXISTS trg_audit ON core_user;
-DROP TRIGGER IF EXISTS trg_audit ON core_partner_bank_account;
 DROP TRIGGER IF EXISTS trg_audit ON core_partner;
 DROP TRIGGER IF EXISTS trg_core_user_partner_kind ON core_user;
 
@@ -23,7 +22,6 @@ DROP TABLE IF EXISTS core_permission CASCADE;
 DROP TABLE IF EXISTS core_group CASCADE;
 DROP TABLE IF EXISTS core_session CASCADE;
 DROP TABLE IF EXISTS core_user CASCADE;
-DROP TABLE IF EXISTS core_partner_bank_account CASCADE;
 DROP TABLE IF EXISTS core_partner CASCADE;
 
 -- Drop functions

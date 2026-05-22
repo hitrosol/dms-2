@@ -114,26 +114,3 @@ func TestAuditColumnsAutoFillViaSessionVar(t *testing.T) {
 	assert.Equal(t, uid, *ub)
 }
 
-func TestBankAccountUniqueDefault(t *testing.T) {
-	ctx := context.Background()
-	pool := testdb.New(t)
-
-	// Create a person partner
-	var pid int64
-	require.NoError(t, pool.QueryRow(ctx,
-		`INSERT INTO core_partner (kind, name) VALUES ('person', 'Budi') RETURNING id`,
-	).Scan(&pid))
-
-	// Insert first bank account with is_default=true should succeed
-	_, err := pool.Exec(ctx,
-		`INSERT INTO core_partner_bank_account (partner_id, bank_name, account_no, holder_name, is_default)
-		 VALUES ($1, 'BCA', '111', 'Budi', true)`, pid)
-	require.NoError(t, err)
-
-	// Attempt to insert second bank account with is_default=true should fail
-	_, err = pool.Exec(ctx,
-		`INSERT INTO core_partner_bank_account (partner_id, bank_name, account_no, holder_name, is_default)
-		 VALUES ($1, 'Mandiri', '222', 'Budi', true)`, pid)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "uq_core_partner_bank_account_default")
-}

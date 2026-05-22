@@ -73,17 +73,6 @@ export interface Partner {
   updated_at: string;
 }
 
-export interface BankAccount {
-  id: number;
-  partner_id: number;
-  bank_name: string;
-  account_no: string;
-  holder_name: string;
-  label?: string | null;
-  is_default: boolean;
-  active: boolean;
-}
-
 export interface AttachedRole {
   code: string;
   label: string;

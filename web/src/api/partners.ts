@@ -1,5 +1,5 @@
 import { api } from "./client";
-import type { Partner, BankAccount, AttachedRole } from "../modules/core/partners/types";
+import type { Partner, AttachedRole } from "../modules/core/partners/types";
 
 export async function fetchPartners(
   params: { kind?: string; search?: string; active?: string } = {}
@@ -20,32 +20,6 @@ export async function createPartner(data: unknown): Promise<Partner> {
   return api<Partner>("/partner", {
     method: "POST",
     body: JSON.stringify(data),
-  });
-}
-
-export async function fetchBankAccounts(partnerId: number): Promise<BankAccount[]> {
-  return api<BankAccount[]>(`/partner/${partnerId}/bank-account`);
-}
-
-export async function createBank(
-  partnerId: number,
-  data: Partial<BankAccount> & { bank_name: string; account_no: string; holder_name: string }
-): Promise<BankAccount> {
-  return api<BankAccount>(`/partner/${partnerId}/bank-account`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-}
-
-export async function deleteBank(partnerId: number, bankId: number): Promise<void> {
-  return api<void>(`/partner/${partnerId}/bank-account/${bankId}`, {
-    method: "DELETE",
-  });
-}
-
-export async function setDefaultBank(partnerId: number, bankId: number): Promise<BankAccount> {
-  return api<BankAccount>(`/partner/${partnerId}/bank-account/${bankId}/set-default`, {
-    method: "POST",
   });
 }
 

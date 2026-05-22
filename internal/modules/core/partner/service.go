@@ -63,29 +63,3 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]*Partner, error) {
 	return s.repo.List(ctx, f)
 }
 
-// Bank
-func (s *Service) CreateBankAccount(ctx context.Context, partnerID int64, in BankAccountInput) (*BankAccount, error) {
-	if err := s.validate.Struct(&in); err != nil {
-		return nil, fmt.Errorf("validate: %w", err)
-	}
-	return s.repo.CreateBankAccount(ctx, partnerID, in)
-}
-
-func (s *Service) ListBankAccounts(ctx context.Context, partnerID int64) ([]*BankAccount, error) {
-	return s.repo.ListBankAccounts(ctx, partnerID)
-}
-
-func (s *Service) UpdateBankAccount(ctx context.Context, partnerID, bankID int64, in BankAccountInput) (*BankAccount, error) {
-	if err := s.validate.Struct(&in); err != nil {
-		return nil, fmt.Errorf("validate: %w", err)
-	}
-	return s.repo.UpdateBankAccount(ctx, partnerID, bankID, in)
-}
-
-func (s *Service) DeleteBankAccount(ctx context.Context, partnerID, bankID int64, hard bool) error {
-	return s.repo.DeleteBankAccount(ctx, partnerID, bankID, hard)
-}
-
-func (s *Service) SetDefaultBankAccount(ctx context.Context, partnerID, bankID int64) error {
-	return s.repo.SetDefaultBankAccount(ctx, partnerID, bankID)
-}

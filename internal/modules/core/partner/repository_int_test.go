@@ -67,38 +67,3 @@ func TestUpdatePartial(t *testing.T) {
 	assert.Equal(t, "Budi", updated.Name) // unchanged
 }
 
-func TestBankAccountAtomicDefaultSwitch(t *testing.T) {
-	repo := setupRepo(t)
-	ctx := context.Background()
-	p, _ := repo.Create(ctx, partner.CreateInput{Kind: partner.KindPerson, Name: "Budi"})
-
-	b1, err := repo.CreateBankAccount(ctx, p.ID, partner.BankAccountInput{
-		BankName: "BCA", AccountNo: "111", HolderName: "Budi", IsDefault: ptr(true),
-	})
-	require.NoError(t, err)
-	assert.True(t, b1.IsDefault)
-
-	b2, err := repo.CreateBankAccount(ctx, p.ID, partner.BankAccountInput{
-		BankName: "Mandiri", AccountNo: "222", HolderName: "Budi",
-	})
-	require.NoError(t, err)
-	assert.False(t, b2.IsDefault)
-
-	require.NoError(t, repo.SetDefaultBankAccount(ctx, p.ID, b2.ID))
-
-	list, _ := repo.ListBankAccounts(ctx, p.ID)
-	require.Len(t, list, 2)
-	defaults := 0
-	for _, b := range list {
-		if b.IsDefault {
-			defaults++
-		}
-		if b.ID == b2.ID {
-			assert.True(t, b.IsDefault)
-		}
-		if b.ID == b1.ID {
-			assert.False(t, b.IsDefault)
-		}
-	}
-	assert.Equal(t, 1, defaults)
-}

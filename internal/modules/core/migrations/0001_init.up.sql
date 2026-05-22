@@ -95,30 +95,6 @@ CREATE INDEX idx_core_partner_parent      ON core_partner(parent_id) WHERE paren
 CREATE INDEX idx_core_partner_active      ON core_partner(active);
 
 -- ─────────────────────────────────────────────────────────
--- Bank account (1:N with core_partner)
--- ─────────────────────────────────────────────────────────
-CREATE TABLE core_partner_bank_account (
-  id           BIGSERIAL PRIMARY KEY,
-  partner_id   BIGINT NOT NULL REFERENCES core_partner(id) ON DELETE CASCADE,
-  bank_name    VARCHAR(100) NOT NULL,
-  account_no   VARCHAR(50)  NOT NULL,
-  holder_name  VARCHAR(255) NOT NULL,
-  label        VARCHAR(50),
-  is_default   BOOLEAN NOT NULL DEFAULT FALSE,
-  active       BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by   BIGINT,
-  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_by   BIGINT
-);
-
-CREATE INDEX idx_core_partner_bank_account_partner
-  ON core_partner_bank_account(partner_id) WHERE active;
-
-CREATE UNIQUE INDEX uq_core_partner_bank_account_default
-  ON core_partner_bank_account(partner_id) WHERE is_default AND active;
-
--- ─────────────────────────────────────────────────────────
 -- core_user: authz entity tied to person partner
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE core_user (
@@ -146,12 +122,6 @@ ALTER TABLE core_partner
   ADD CONSTRAINT core_partner_created_by_fkey
     FOREIGN KEY (created_by) REFERENCES core_user(id) ON DELETE SET NULL,
   ADD CONSTRAINT core_partner_updated_by_fkey
-    FOREIGN KEY (updated_by) REFERENCES core_user(id) ON DELETE SET NULL;
-
-ALTER TABLE core_partner_bank_account
-  ADD CONSTRAINT core_partner_bank_account_created_by_fkey
-    FOREIGN KEY (created_by) REFERENCES core_user(id) ON DELETE SET NULL,
-  ADD CONSTRAINT core_partner_bank_account_updated_by_fkey
     FOREIGN KEY (updated_by) REFERENCES core_user(id) ON DELETE SET NULL;
 
 -- ─────────────────────────────────────────────────────────
@@ -328,9 +298,6 @@ CREATE INDEX idx_core_audit_resource
 -- Attach audit trigger to all entity tables
 -- ─────────────────────────────────────────────────────────
 CREATE TRIGGER trg_audit BEFORE INSERT OR UPDATE ON core_partner
-  FOR EACH ROW EXECUTE FUNCTION set_audit_columns();
-
-CREATE TRIGGER trg_audit BEFORE INSERT OR UPDATE ON core_partner_bank_account
   FOR EACH ROW EXECUTE FUNCTION set_audit_columns();
 
 CREATE TRIGGER trg_audit BEFORE INSERT OR UPDATE ON core_user

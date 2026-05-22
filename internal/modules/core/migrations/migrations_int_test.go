@@ -22,7 +22,7 @@ func TestMigrationUpDownUp(t *testing.T) {
 	// At this point, migrations are already run by testdb.New
 	// Verify expected tables exist after up migration
 	expectedTables := []string{
-		"core_partner", "core_partner_bank_account",
+		"core_partner",
 		"core_user", "core_session",
 		"core_group", "core_user_group", "core_group_implication",
 		"core_permission", "core_group_permission",

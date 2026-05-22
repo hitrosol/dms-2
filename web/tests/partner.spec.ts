@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("partner CRUD + bank account + role panel flow", async ({ page }) => {
+test("partner CRUD + role panel flow", async ({ page }) => {
   // ── Login ──────────────────────────────────────────────────────────────────
   await page.goto("/login");
   await page.fill('input[placeholder="Username"]', "admin");
@@ -39,20 +39,6 @@ test("partner CRUD + bank account + role panel flow", async ({ page }) => {
   // Should redirect to detail page
   await expect(page).toHaveURL(/\/admin\/partner\/\d+/);
   await expect(page.locator('h1')).toContainText("Test Budi");
-
-  // ── Bank tab ───────────────────────────────────────────────────────────────
-  await page.click('button:has-text("Bank")');
-
-  // Expand "Tambah rekening bank" details element
-  await page.click('summary:has-text("Tambah rekening bank")');
-
-  await page.fill('input[name="bank_name"]', "BCA");
-  await page.fill('input[name="account_no"]', "1234567890");
-  await page.fill('input[name="holder_name"]', "Test Budi");
-  await page.click('button:has-text("Tambah Bank")');
-
-  // Bank entry should appear in the list
-  await expect(page.locator('text=BCA').first()).toBeVisible();
 
   // ── Role tab — empty in v2 ─────────────────────────────────────────────────
   await page.click('button:has-text("Role")');
