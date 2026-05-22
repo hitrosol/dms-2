@@ -1,2 +1,2 @@
-DELETE FROM core_group_implications;
-DELETE FROM core_groups WHERE is_system = TRUE;
+DELETE FROM core_group_implication;
+DELETE FROM core_group WHERE is_system = TRUE;

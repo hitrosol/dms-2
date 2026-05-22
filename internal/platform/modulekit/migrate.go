@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -193,6 +194,37 @@ func verifyAppliedChecksums(ctx context.Context, pool *pgxpool.Pool, m Module) e
 		data, _ := fs.ReadFile(m.Migrations(), "migrations/"+e.Name())
 		if checksum(data) != recorded {
 			return fmt.Errorf("modulekit: migration checksum mismatch for %s/%d (file modified after apply)", m.Name(), v)
+		}
+	}
+	return nil
+}
+
+// RunMigrationsDown applies all down-migrations for the given registry's modules
+// in reverse order (last module first, then migrations in reverse version order).
+// Used primarily in testing to verify idempotency of up → down → up migrations.
+func RunMigrationsDown(ctx context.Context, pool *pgxpool.Pool, reg *Registry) error {
+	mods := reg.All()
+	for i := len(mods) - 1; i >= 0; i-- {
+		mod := mods[i]
+		entries, err := fs.ReadDir(mod.Migrations(), "migrations")
+		if err != nil {
+			continue // no migrations directory
+		}
+		var names []string
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".down.sql") {
+				names = append(names, e.Name())
+			}
+		}
+		sort.Sort(sort.Reverse(sort.StringSlice(names)))
+		for _, name := range names {
+			content, err := fs.ReadFile(mod.Migrations(), "migrations/"+name)
+			if err != nil {
+				return err
+			}
+			if _, err := pool.Exec(ctx, string(content)); err != nil {
+				return fmt.Errorf("down %s/%s: %w", mod.Name(), name, err)
+			}
 		}
 	}
 	return nil
