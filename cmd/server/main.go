@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"dms-2/internal/modules/core"
+	_ "dms-2/internal/modules/sp3" // blank import registers sp3 module
 	"dms-2/internal/platform/config"
 	"dms-2/internal/platform/db"
 	"dms-2/internal/platform/httpserver"
