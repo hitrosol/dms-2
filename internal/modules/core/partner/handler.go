@@ -21,7 +21,7 @@ func NewHandler(svc *Service, roleSvc *RoleService) *Handler {
 }
 
 func (h *Handler) Mount(r chi.Router) {
-	r.Route("/api/v1/partner", func(r chi.Router) {
+	r.Route("/partner", func(r chi.Router) {
 		r.Get("/", h.list)
 		r.Post("/", h.create)
 		r.Route("/{id}", func(r chi.Router) {

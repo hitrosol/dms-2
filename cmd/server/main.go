@@ -15,6 +15,7 @@ import (
 	"dms-2/internal/platform/config"
 	"dms-2/internal/platform/db"
 	"dms-2/internal/platform/httpserver"
+	mw "dms-2/internal/platform/httpserver/middleware"
 	"dms-2/internal/platform/log"
 	"dms-2/internal/platform/modulekit"
 )
@@ -39,9 +40,9 @@ func main() {
 	}
 	defer pool.Close()
 
-	// First-pass Boot deps: DB + Logger only. Auth/Perm/Audit/Setting filled
+	// First-pass Boot deps: DB + Logger + Registry. Auth/Perm/Audit/Setting filled
 	// after core booted (because those interfaces come FROM core).
-	deps := modulekit.Deps{DB: pool, Logger: logger}
+	deps := modulekit.Deps{DB: pool, Logger: logger, Registry: modulekit.Default}
 	ordered, err := modulekit.Boot(ctx, modulekit.Default, pool, deps, logger)
 	if err != nil {
 		logger.Error("module boot", "err", err)
@@ -73,6 +74,7 @@ func main() {
 
 	router := httpserver.BaseRouter(logger)
 	router.Use(coreMod.SessionMiddleware())
+	router.Use(mw.SetUserContextVar(pool))
 
 	router.Route("/api/v1", func(r chi.Router) {
 		modulekit.MountAll(r, ordered)

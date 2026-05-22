@@ -58,12 +58,13 @@ type SettingDefault struct {
 // Deps are the shared dependencies every module receives at boot. Concrete
 // implementations live in the core module; modulekit only knows interfaces.
 type Deps struct {
-	DB      *pgxpool.Pool
-	Logger  *slog.Logger
-	Auth    AuthAPI
-	Perm    PermissionAPI
-	Audit   AuditAPI
-	Setting SettingAPI
+	DB       *pgxpool.Pool
+	Logger   *slog.Logger
+	Registry *Registry
+	Auth     AuthAPI
+	Perm     PermissionAPI
+	Audit    AuditAPI
+	Setting  SettingAPI
 }
 
 type AuthAPI interface {

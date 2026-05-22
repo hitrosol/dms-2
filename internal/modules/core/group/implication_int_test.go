@@ -39,10 +39,10 @@ func TestEffectiveGroups_Transitive(t *testing.T) {
 	userG, err := gRepo.GetByCode(ctx, "core.user")
 	require.NoError(t, err)
 
-	// Create person+user via raw SQL to avoid circular imports
+	// Create partner+user via raw SQL to avoid circular imports
 	var pid int64
 	require.NoError(t, pool.QueryRow(ctx,
-		`INSERT INTO core_partner (full_name, email) VALUES ('Test','test_impl@x.com') RETURNING id`,
+		`INSERT INTO core_partner (kind, name, email) VALUES ('person','Test','test_impl@x.com') RETURNING id`,
 	).Scan(&pid))
 	var uid int64
 	require.NoError(t, pool.QueryRow(ctx,

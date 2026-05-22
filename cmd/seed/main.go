@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"dms-2/internal/modules/core/group"
-	"dms-2/internal/modules/core/person"
+	"dms-2/internal/modules/core/partner"
 	"dms-2/internal/modules/core/user"
 	"dms-2/internal/platform/config"
 	"dms-2/internal/platform/crypto"
@@ -60,13 +60,18 @@ func main() {
 	email := getenvOr("SEED_ADMIN_EMAIL", "admin@dms.local")
 	username := getenvOr("SEED_ADMIN_USERNAME", "admin")
 
-	personRepo := person.NewRepository(pool)
+	partnerRepo := partner.NewRepository(pool)
 	userRepo := user.NewRepository(pool)
 	groupRepo := group.NewRepository(pool)
 
-	p, err := personRepo.Create(ctx, person.CreateInput{FullName: name, Email: email})
+	emailPtr := &email
+	p, err := partnerRepo.Create(ctx, partner.CreateInput{
+		Kind:  partner.KindPerson,
+		Name:  name,
+		Email: emailPtr,
+	})
 	if err != nil {
-		logger.Error("create person", "err", err)
+		logger.Error("create partner", "err", err)
 		os.Exit(1)
 	}
 

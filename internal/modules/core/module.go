@@ -29,8 +29,9 @@ var migrationsFS embed.FS
 type Module struct {
 	deps modulekit.Deps
 
-	partnerSvc   *partner.Service
-	userSvc      *user.Service
+	partnerSvc    *partner.Service
+	partnerRoleSvc *partner.RoleService
+	userSvc       *user.Service
 	groupSvc     *group.Service
 	authSvc      *auth.Service
 	checker      *permission.Checker
@@ -77,6 +78,7 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.auditLogger = audit.NewLogger(m.auditRepo)
 
 	m.partnerSvc = partner.NewService(partnerRepo)
+	m.partnerRoleSvc = partner.NewRoleService(deps.Registry)
 	m.userSvc = user.NewService(m.userRepo)
 	m.groupSvc = group.NewService(groupRepo)
 
@@ -122,7 +124,7 @@ func (m *Module) PostBootSync(ctx context.Context, mods []modulekit.Module) erro
 		return err
 	}
 	adminPerms := []string{
-		"core.person.read", "core.person.write", "core.person.delete",
+		"core.partner.read", "core.partner.write", "core.partner.delete",
 		"core.user.read", "core.user.write", "core.user.delete", "core.user.reset_password",
 		"core.group.read", "core.group.write", "core.group.assign",
 		"core.permission.read",
@@ -140,8 +142,7 @@ func (m *Module) PostBootSync(ctx context.Context, mods []modulekit.Module) erro
 }
 
 func (m *Module) MountRoutes(r chi.Router) {
-	// TODO Task 14: wire partner handler — placeholder until handler.go is created
-	_ = m.partnerSvc
+	partnerHandler := partner.NewHandler(m.partnerSvc, m.partnerRoleSvc)
 	userHandler := user.NewHandler(m.userSvc)
 	groupHandler := group.NewHandler(m.groupSvc)
 	permHandler := permission.NewHandler(m.permRepo, m.checker)
@@ -157,7 +158,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
 
-		// partnerHandler.Mount(r) — TODO Task 14
+		partnerHandler.Mount(r)
 		userHandler.Mount(r)
 		groupHandler.Mount(r)
 		permHandler.Mount(r)

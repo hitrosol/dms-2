@@ -10,9 +10,9 @@ func mkPerm(resource, action, desc string) modulekit.Permission {
 }
 
 var permissionCatalog = []modulekit.Permission{
-	mkPerm("person", "read", "Read person records"),
-	mkPerm("person", "write", "Create/update person records"),
-	mkPerm("person", "delete", "Delete person records"),
+	mkPerm("partner", "read", "Read partner records"),
+	mkPerm("partner", "write", "Create/update partner records"),
+	mkPerm("partner", "delete", "Delete partner records"),
 
 	mkPerm("user", "read", "Read user records"),
 	mkPerm("user", "write", "Create/update user records"),
@@ -47,9 +47,9 @@ var menuCatalog = []modulekit.MenuItem{
 	{Code: "core.admin.users", Parent: "core.admin", Label: "Users",
 		Route: "/admin/users", Sequence: 10,
 		RequirePermissions: []string{"core.user.read"}},
-	{Code: "core.admin.persons", Parent: "core.admin", Label: "Persons",
-		Route: "/admin/persons", Sequence: 20,
-		RequirePermissions: []string{"core.person.read"}},
+	{Code: "core.admin.partner", Parent: "core.admin", Label: "Partners",
+		Route: "/admin/partner", Sequence: 20,
+		RequirePermissions: []string{"core.partner.read"}},
 	{Code: "core.admin.sessions", Parent: "core.admin", Label: "Sessions",
 		Route: "/admin/sessions", Sequence: 30,
 		RequirePermissions: []string{"core.session.read"}},
