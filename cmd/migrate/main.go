@@ -13,6 +13,7 @@ import (
 	"dms-2/internal/platform/modulekit"
 
 	_ "dms-2/internal/modules/core"
+	_ "dms-2/internal/modules/sp3"
 )
 
 func main() {
