@@ -6,6 +6,7 @@ import { ChangePasswordPage } from './app/auth/ChangePasswordPage';
 import { Layout } from './app/shell/Layout';
 
 const AdminModule = lazy(() => import('./modules/core'));
+const Sp3Module = lazy(() => import('./modules/sp3'));
 
 export default function App() {
   const { user, ready, menus, mustChangePassword } = useAuth();
@@ -20,6 +21,9 @@ export default function App() {
         <Route index element={<Navigate to="/admin/users" replace />} />
         <Route path="/admin/*" element={
           <Suspense fallback={<div>Loading…</div>}><AdminModule /></Suspense>
+        } />
+        <Route path="/sp3/*" element={
+          <Suspense fallback={<div>Loading…</div>}><Sp3Module /></Suspense>
         } />
       </Route>
     </Routes>
