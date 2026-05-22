@@ -248,34 +248,35 @@ CREATE INDEX idx_core_group_permission_perm ON core_group_permission(permission_
 -- Menu system
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE core_menu (
-  code             VARCHAR(200) PRIMARY KEY,
-  parent_code      VARCHAR(200) REFERENCES core_menu(code) ON DELETE CASCADE,
-  label            VARCHAR(255) NOT NULL,
-  icon             VARCHAR(100),
-  route            VARCHAR(500),
-  sequence         INT NOT NULL DEFAULT 0,
-  is_app           BOOLEAN NOT NULL DEFAULT FALSE,
-  require_groups   TEXT[],
-  require_perms    TEXT[],
-  module           VARCHAR(50) NOT NULL,
-  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by       BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
-  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_by       BIGINT REFERENCES core_user(id) ON DELETE SET NULL
+  id         BIGSERIAL PRIMARY KEY,
+  module     VARCHAR(50) NOT NULL,
+  code       VARCHAR(200) NOT NULL,
+  parent_id  BIGINT REFERENCES core_menu(id) ON DELETE CASCADE,
+  label      VARCHAR(255) NOT NULL,
+  icon       VARCHAR(100),
+  route      VARCHAR(500),
+  sequence   INT NOT NULL DEFAULT 100,
+  is_app     BOOLEAN NOT NULL DEFAULT FALSE,
+  active     BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
+  UNIQUE (module, code)
 );
 
-CREATE INDEX idx_core_menu_parent ON core_menu(parent_code);
+CREATE INDEX idx_core_menu_parent ON core_menu(parent_id, sequence);
 
 CREATE TABLE core_menu_group (
-  menu_code VARCHAR(200) NOT NULL REFERENCES core_menu(code) ON DELETE CASCADE,
-  group_id  BIGINT NOT NULL REFERENCES core_group(id) ON DELETE CASCADE,
-  PRIMARY KEY (menu_code, group_id)
+  menu_id  BIGINT NOT NULL REFERENCES core_menu(id) ON DELETE CASCADE,
+  group_id BIGINT NOT NULL REFERENCES core_group(id) ON DELETE CASCADE,
+  PRIMARY KEY (menu_id, group_id)
 );
 
 CREATE TABLE core_menu_permission (
-  menu_code       VARCHAR(200) NOT NULL REFERENCES core_menu(code) ON DELETE CASCADE,
+  menu_id         BIGINT NOT NULL REFERENCES core_menu(id) ON DELETE CASCADE,
   permission_code VARCHAR(200) NOT NULL REFERENCES core_permission(code) ON DELETE CASCADE,
-  PRIMARY KEY (menu_code, permission_code)
+  PRIMARY KEY (menu_id, permission_code)
 );
 
 -- ─────────────────────────────────────────────────────────
@@ -283,31 +284,19 @@ CREATE TABLE core_menu_permission (
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE core_setting (
   key         VARCHAR(200) PRIMARY KEY,
-  value       TEXT,
+  value       TEXT NOT NULL,
   module      VARCHAR(50) NOT NULL,
-  value_type  VARCHAR(20) NOT NULL,
+  value_type  VARCHAR(20) NOT NULL DEFAULT 'string',
   description TEXT,
   is_public   BOOLEAN NOT NULL DEFAULT FALSE,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_by  BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_by  BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
-  CHECK (value_type IN ('string', 'int', 'bool', 'json', 'duration'))
+  CHECK (value_type IN ('string','int','bool','json'))
 );
 
--- ─────────────────────────────────────────────────────────
--- Module registry
--- ─────────────────────────────────────────────────────────
-CREATE TABLE core_module (
-  name       VARCHAR(50) PRIMARY KEY,
-  version    VARCHAR(50) NOT NULL,
-  installed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  checksum   TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by BIGINT REFERENCES core_user(id) ON DELETE SET NULL,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_by BIGINT REFERENCES core_user(id) ON DELETE SET NULL
-);
+CREATE INDEX idx_core_setting_module ON core_setting(module);
 
 -- ─────────────────────────────────────────────────────────
 -- Audit log (partitioned by month, append-only)
@@ -319,7 +308,7 @@ CREATE TABLE core_audit_log (
   module          VARCHAR(50) NOT NULL,
   action          VARCHAR(100) NOT NULL,
   resource_type   VARCHAR(100),
-  resource_id     VARCHAR(200),
+  resource_id     VARCHAR(100),
   ip_address      INET,
   user_agent      TEXT,
   metadata        JSONB,
@@ -357,9 +346,6 @@ CREATE TRIGGER trg_audit BEFORE INSERT OR UPDATE ON core_menu
   FOR EACH ROW EXECUTE FUNCTION set_audit_columns();
 
 CREATE TRIGGER trg_audit BEFORE INSERT OR UPDATE ON core_setting
-  FOR EACH ROW EXECUTE FUNCTION set_audit_columns();
-
-CREATE TRIGGER trg_audit BEFORE INSERT OR UPDATE ON core_module
   FOR EACH ROW EXECUTE FUNCTION set_audit_columns();
 
 COMMIT;

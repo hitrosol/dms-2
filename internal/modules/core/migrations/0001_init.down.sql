@@ -1,7 +1,6 @@
 BEGIN;
 
 -- Drop triggers (before dropping functions)
-DROP TRIGGER IF EXISTS trg_audit ON core_module;
 DROP TRIGGER IF EXISTS trg_audit ON core_setting;
 DROP TRIGGER IF EXISTS trg_audit ON core_menu;
 DROP TRIGGER IF EXISTS trg_audit ON core_permission;
@@ -17,7 +16,6 @@ DROP TABLE IF EXISTS core_menu_permission CASCADE;
 DROP TABLE IF EXISTS core_menu_group CASCADE;
 DROP TABLE IF EXISTS core_menu CASCADE;
 DROP TABLE IF EXISTS core_setting CASCADE;
-DROP TABLE IF EXISTS core_module CASCADE;
 DROP TABLE IF EXISTS core_group_permission CASCADE;
 DROP TABLE IF EXISTS core_group_implication CASCADE;
 DROP TABLE IF EXISTS core_user_group CASCADE;
