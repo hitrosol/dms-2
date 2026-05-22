@@ -12,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"dms-2/internal/modules/core/auth"
+	"dms-2/internal/modules/sp3/team"
+	"dms-2/internal/modules/sp3/workspace"
 	"dms-2/internal/platform/modulekit"
 )
 
@@ -20,6 +22,9 @@ var migrationsFS embed.FS
 
 type Module struct {
 	deps modulekit.Deps
+
+	wsSvc   *workspace.Service
+	teamSvc *team.Service
 }
 
 func New() *Module { return &Module{} }
@@ -33,21 +38,31 @@ func (m *Module) Migrations() fs.FS {
 	return sub
 }
 
-func (m *Module) Permissions() []modulekit.Permission   { return permissionCatalog }
-func (m *Module) MenuItems() []modulekit.MenuItem       { return menuCatalog }
-func (m *Module) Settings() []modulekit.SettingDefault  { return settingsCatalog }
+func (m *Module) Permissions() []modulekit.Permission  { return permissionCatalog }
+func (m *Module) MenuItems() []modulekit.MenuItem      { return menuCatalog }
+func (m *Module) Settings() []modulekit.SettingDefault { return settingsCatalog }
 
 func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.deps = deps
+
+	wsRepo := workspace.NewRepository(deps.DB)
+	m.wsSvc = workspace.NewService(wsRepo)
+
+	teamRepo := team.NewRepository(deps.DB)
+	m.teamSvc = team.NewService(teamRepo)
+
 	return nil
 }
 
 func (m *Module) MountRoutes(r chi.Router) {
-	// Everything under /sp3 requires auth (same as core's non-auth routes).
+	wsHandler := workspace.NewHandler(m.wsSvc)
+	teamHandler := team.NewHandler(m.teamSvc)
+
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
 		r.Route("/sp3", func(r chi.Router) {
-			// Routes mounted in later tasks
+			wsHandler.Mount(r)
+			teamHandler.Mount(r)
 		})
 	})
 }
