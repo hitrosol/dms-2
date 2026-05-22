@@ -51,6 +51,28 @@ func (r *Registry) All() []Module {
 	return out
 }
 
+type RoleProviderEntry struct {
+	Module   Module
+	Provider PartnerRoleProvider
+	Specs    map[string]RoleSpec // keyed by spec.Code for O(1) lookup
+}
+
+func (r *Registry) CollectRoleProviders() []RoleProviderEntry {
+	var out []RoleProviderEntry
+	for _, mod := range r.All() {
+		prov, ok := mod.(PartnerRoleProvider)
+		if !ok {
+			continue
+		}
+		specs := map[string]RoleSpec{}
+		for _, s := range prov.Roles() {
+			specs[s.Code] = s
+		}
+		out = append(out, RoleProviderEntry{Module: mod, Provider: prov, Specs: specs})
+	}
+	return out
+}
+
 // Default is the package-level registry used by Register()/All() to support
 // the blank-import pattern: a module's init() calls modulekit.Register(self).
 var Default = NewRegistry()
