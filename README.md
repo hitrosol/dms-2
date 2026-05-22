@@ -90,6 +90,6 @@ See `internal/modules/core/` for a reference implementation.
 - **Session-cookie auth** — Postgres-backed sessions, opaque 32-byte ID, HttpOnly + SameSite=Lax
 - **String-coded permissions** — `<module>.<resource>.<action>`, registered by modules
 - **Group DAG implication** — `admin implies user`, transitive closure resolved at session creation
-- **Person split from User** — `core_persons` is identity, `core_users` adds login; a Person can exist without a User
+- **Partner model** — `core_partner` is identity (person or organization), `core_users` adds login; a Partner can exist without a User
 
 See the design spec for full rationale and trade-offs.
