@@ -43,6 +43,12 @@ func New(t *testing.T) *pgxpool.Pool {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
+	// Migration 0004 needs app.collab_password set (used by CREATE ROLE format()).
+	// Inject a placeholder — tests don't connect as that role unless they explicitly
+	// build a separate pool for it (see sp3/document/migrations_role_int_test.go).
+	_, err = pool.Exec(ctx, `ALTER DATABASE test SET app.collab_password TO 'test_collab_pw'`)
+	require.NoError(t, err)
+
 	logger := log.New("test")
 	require.NoError(t, modulekit.EnsureMigrationsTable(ctx, pool))
 	for _, m := range modulekit.Default.All() {
