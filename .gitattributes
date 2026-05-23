@@ -1,0 +1,30 @@
+# Enforce LF line endings on files whose contents are read at runtime or
+# whose hash must remain stable across platforms. Without this, Windows
+# clients with core.autocrlf=true convert files to CRLF on checkout,
+# which breaks:
+#   - migration checksums (SQL files embedded via go:embed are hashed
+#     at apply time; later mismatches abort startup with
+#     "migration checksum mismatch")
+#   - gofmt assumptions
+#   - Playwright snapshots and other content-hashed assets
+#
+# Anything not listed here keeps Git's default behavior.
+
+# Source — content hashes must match across OSes.
+*.go        text eol=lf
+*.sql       text eol=lf
+*.ts        text eol=lf
+*.tsx       text eol=lf
+*.js        text eol=lf
+*.jsx       text eol=lf
+*.json      text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.toml      text eol=lf
+
+# Docs / configs that are read line-by-line.
+*.md        text eol=lf
+*.sh        text eol=lf
+Makefile    text eol=lf
+Dockerfile  text eol=lf
+.env*       text eol=lf
