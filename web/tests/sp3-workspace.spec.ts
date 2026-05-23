@@ -24,11 +24,11 @@ test("sp3 workspace create + team + auto admin_sp3 role assignment", async ({ pa
   await expect(page.locator('h1', { hasText: /^Workspace$/ })).toBeVisible();
 
   // ── Create new workspace ───────────────────────────────────────────────────
-  await page.click('text=+ Workspace Baru');
+  await page.getByRole("link", { name: /Workspace Baru/ }).first().click();
   await expect(page).toHaveURL(/\/sp3\/workspaces\/new$/);
   await expect(page.getByRole("heading", { name: "Workspace Baru" })).toBeVisible();
 
-  await page.fill('input[placeholder="HRD Workspace"]', wsName);
+  await page.fill('input[placeholder="HRD Pusat"]', wsName);
   // Slug auto-derives; submit form
   await page.click('button[type="submit"]:has-text("Simpan")');
 
@@ -37,30 +37,32 @@ test("sp3 workspace create + team + auto admin_sp3 role assignment", async ({ pa
   await expect(page.locator("h1", { hasText: wsName })).toBeVisible();
 
   // ── Verify tabs are present ────────────────────────────────────────────────
-  await expect(page.getByRole("button", { name: "Members & Roles" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Teams" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Overview" })).toBeVisible();
+  // Radix Tabs renders triggers with role="tab", not "button".
+  await expect(page.getByRole("tab", { name: "Members & Roles" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Teams" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
 
   // ── Switch to Teams tab → create team ──────────────────────────────────────
-  await page.getByRole("button", { name: "Teams" }).click();
+  await page.getByRole("tab", { name: "Teams" }).click();
   await expect(page.getByRole("heading", { name: "Teams" })).toBeVisible();
-  await expect(page.locator("text=Belum ada team.")).toBeVisible();
+  await expect(page.getByText("Belum ada team")).toBeVisible();
 
   await page.fill('input[placeholder="Nama team baru"]', teamName);
-  await page.click('button:has-text("+ Team")');
+  // The Plus icon makes the button's accessible name just "Team" (no leading "+").
+  await page.getByRole("button", { name: "Team", exact: true }).click();
 
   // Team should appear in list
   await expect(page.locator("li", { hasText: teamName })).toBeVisible();
 
   // ── Switch to Members & Roles tab ──────────────────────────────────────────
-  await page.getByRole("button", { name: "Members & Roles" }).click();
+  await page.getByRole("tab", { name: "Members & Roles" }).click();
   await expect(page.getByRole("heading", { name: "Role Assignments" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Anggota Workspace" })).toBeVisible();
 
   // ── Verify creator auto-granted admin_sp3 ──────────────────────────────────
-  // The Role Assignments table renders the role inside a <span> badge.
-  // There may be multiple admin_sp3 badges if test ran before, so just check at least one.
-  await expect(page.locator("span", { hasText: /^admin_sp3$/ }).first()).toBeVisible();
+  // RoleBadge renders the role as text inside a div Badge. Use getByText for
+  // robustness across element tag (shadcn Badge is a div, not a span).
+  await expect(page.getByText("admin_sp3", { exact: true }).first()).toBeVisible();
 });
 
 /**

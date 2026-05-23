@@ -1,6 +1,11 @@
 import { FormEvent, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { ApiError } from '../../api/types';
+import { ApiError } from '@/api/types';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/card';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
+import { Button } from '@/ui/button';
+import { Alert, AlertDescription } from '@/ui/alert';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -17,41 +22,54 @@ export function LoginPage() {
       await login(username, password);
     } catch (err) {
       if (err instanceof ApiError) setError(err.body.message);
-      else setError('Login failed');
+      else setError('Login gagal');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
-      <form onSubmit={onSubmit} className="bg-slate-800 p-8 rounded-lg w-full max-w-sm space-y-3">
-        <h1 className="text-xl font-semibold">Selamat Datang</h1>
-        <p className="text-sm text-slate-400">Masuk ke akun Anda</p>
-        <input
-          className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2"
-          placeholder="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          required
-          autoFocus
-        />
-        <input
-          className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2"
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {error && <div className="text-red-400 text-sm">{error}</div>}
-        <button
-          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded py-2 font-medium"
-          disabled={busy}
-        >
-          {busy ? 'Memproses...' : 'Masuk'}
-        </button>
-      </form>
+    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <Card className="w-full max-w-sm shadow-md-soft">
+        <CardHeader>
+          <CardTitle className="text-2xl">Selamat Datang</CardTitle>
+          <CardDescription>Masuk ke akun Anda</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={onSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                name="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                autoFocus
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? 'Memproses...' : 'Masuk'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

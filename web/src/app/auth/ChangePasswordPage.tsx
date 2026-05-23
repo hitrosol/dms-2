@@ -1,6 +1,11 @@
 import { FormEvent, useState } from 'react';
-import { api } from '../../api/client';
-import { ApiError } from '../../api/types';
+import { api } from '@/api/client';
+import { ApiError } from '@/api/types';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/card';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
+import { Button } from '@/ui/button';
+import { Alert, AlertDescription } from '@/ui/alert';
 
 export function ChangePasswordPage() {
   const [current, setCurrent] = useState('');
@@ -17,9 +22,9 @@ export function ChangePasswordPage() {
     setBusy(true);
     try {
       await api<void>('/auth/change-password', {
-        method: 'POST', body: JSON.stringify({ current, new: next }),
+        method: 'POST',
+        body: JSON.stringify({ current, new: next }),
       });
-      // server revokes all sessions; reload to land on login screen
       window.location.href = '/';
     } catch (err) {
       if (err instanceof ApiError) setError(err.body.message);
@@ -29,20 +34,50 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
-      <form onSubmit={onSubmit} className="bg-slate-800 p-8 rounded-lg w-full max-w-sm space-y-3">
-        <h1 className="text-xl font-semibold">Ubah Password</h1>
-        <input className="w-full bg-slate-900 rounded px-3 py-2" type="password" placeholder="Password saat ini"
-               value={current} onChange={(e) => setCurrent(e.target.value)} required />
-        <input className="w-full bg-slate-900 rounded px-3 py-2" type="password" placeholder="Password baru (min 10)"
-               value={next} onChange={(e) => setNext(e.target.value)} required />
-        <input className="w-full bg-slate-900 rounded px-3 py-2" type="password" placeholder="Konfirmasi password baru"
-               value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
-        {error && <div className="text-red-400 text-sm">{error}</div>}
-        <button className="w-full bg-indigo-600 hover:bg-indigo-500 rounded py-2 font-medium disabled:opacity-50" disabled={busy}>
-          {busy ? 'Memproses…' : 'Simpan'}
-        </button>
-      </form>
+    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <Card className="w-full max-w-sm shadow-md-soft">
+        <CardHeader>
+          <CardTitle className="text-2xl">Ubah Password</CardTitle>
+          <CardDescription>Wajib ubah password sebelum melanjutkan.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={onSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="current">Password saat ini</Label>
+              <Input
+                id="current" type="password"
+                value={current} onChange={(e) => setCurrent(e.target.value)}
+                required autoFocus
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="new">Password baru</Label>
+              <Input
+                id="new" type="password"
+                value={next} onChange={(e) => setNext(e.target.value)}
+                required minLength={10}
+              />
+              <p className="text-xs text-muted-foreground">Minimal 10 karakter.</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm">Konfirmasi password baru</Label>
+              <Input
+                id="confirm" type="password"
+                value={confirm} onChange={(e) => setConfirm(e.target.value)}
+                required
+              />
+            </div>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? 'Memproses...' : 'Simpan'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

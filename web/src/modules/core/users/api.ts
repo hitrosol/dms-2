@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../../api/client';
+import { api } from '@/api/client';
 
 export type User = {
   id: number;
-  person_id: number;
+  partner_id: number;
   username: string;
   active: boolean;
   must_change_password: boolean;
@@ -28,7 +28,7 @@ export function useUsers(page = 1, pageSize = 20) {
 export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { person_id: number; username: string; password: string }) =>
+    mutationFn: (input: { partner_id: number; username: string; password: string }) =>
       api<User>('/users', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });

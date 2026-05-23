@@ -1,66 +1,110 @@
-import { useState } from "react";
-import { useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { fetchPartner } from "../../../api/partners";
-import { PartnerRolePanel } from "./RolePanel";
-import type { Partner } from "./types";
-
-type Tab = "identity" | "role";
+import { useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft } from 'lucide-react';
+import { fetchPartner } from '@/api/partners';
+import { PartnerRolePanel } from './RolePanel';
+import { PageContainer } from '@/components/PageContainer';
+import { Card } from '@/ui/card';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/ui/tabs';
+import { Skeleton } from '@/ui/skeleton';
+import { Badge } from '@/ui/badge';
+import type { Partner } from './types';
 
 export function PartnerDetail() {
   const { id } = useParams<{ id: string }>();
   const partnerId = Number(id);
-  const [tab, setTab] = useState<Tab>("identity");
+  const [tab, setTab] = useState('identity');
 
   const { data: p, isLoading } = useQuery({
-    queryKey: ["partner", partnerId],
+    queryKey: ['partner', partnerId],
     queryFn: () => fetchPartner(partnerId),
     enabled: !isNaN(partnerId),
   });
-  if (isLoading || !p) return <p>Loading...</p>;
+
+  if (isLoading) {
+    return (
+      <PageContainer>
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-64 w-full" />
+      </PageContainer>
+    );
+  }
+  if (!p) {
+    return (
+      <PageContainer>
+        <p className="text-destructive">Partner tidak ditemukan.</p>
+      </PageContainer>
+    );
+  }
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-4">
-      <h1 className="text-2xl">
-        {p.name} <span className="text-sm text-gray-500">({p.kind})</span>
-      </h1>
-      <div className="flex gap-2 border-b">
-        {(["identity", "role"] as Tab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={"px-4 py-2 " + (tab === t ? "border-b-2 border-blue-500 font-bold" : "")}
-          >
-            {t === "identity" ? "Identitas" : "Role"}
-          </button>
-        ))}
+    <PageContainer>
+      <Link to="/admin/partner" className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+        <ChevronLeft className="w-4 h-4" /> Partner
+      </Link>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold flex items-center gap-2">
+            {p.name}
+            <Badge variant="outline" className="capitalize">{p.kind}</Badge>
+          </h1>
+          {p.email && (
+            <p className="mt-1 text-sm text-muted-foreground">{p.email}</p>
+          )}
+        </div>
       </div>
-      {tab === "identity" && <Identity p={p} />}
-      {tab === "role" && <PartnerRolePanel partnerId={partnerId} />}
-    </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="identity">Identitas</TabsTrigger>
+          <TabsTrigger value="role">Role</TabsTrigger>
+        </TabsList>
+        <TabsContent value="identity">
+          <Card className="p-6">
+            <Identity p={p} />
+          </Card>
+        </TabsContent>
+        <TabsContent value="role">
+          <Card className="p-6">
+            <PartnerRolePanel partnerId={partnerId} />
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </PageContainer>
   );
 }
 
 function Identity({ p }: { p: Partner }) {
   return (
-    <dl className="grid grid-cols-2 gap-y-2 gap-x-4">
-      <dt className="font-semibold">Nama</dt><dd>{p.name}</dd>
-      <dt className="font-semibold">Email</dt><dd>{p.email || "—"}</dd>
-      <dt className="font-semibold">Telepon</dt><dd>{p.phone || "—"}</dd>
-      <dt className="font-semibold">NPWP</dt><dd>{p.tax_id || "—"}</dd>
-      {p.kind === "person" && (
+    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-sm">
+      <Field label="Nama" value={p.name} />
+      <Field label="Email" value={p.email} />
+      <Field label="Telepon" value={p.phone} />
+      <Field label="NPWP" value={p.tax_id} />
+      {p.kind === 'person' && (
         <>
-          <dt className="font-semibold">NIK</dt><dd>{p.national_id || "—"}</dd>
-          <dt className="font-semibold">Gender</dt><dd>{p.gender || "—"}</dd>
-          <dt className="font-semibold">Tanggal Lahir</dt><dd>{p.birth_date || "—"}</dd>
+          <Field label="NIK" value={p.national_id} />
+          <Field label="Gender" value={p.gender} />
+          <Field label="Tanggal Lahir" value={p.birth_date} />
+          <Field label="Tempat Lahir" value={p.birth_place} />
         </>
       )}
-      {p.kind === "organization" && (
+      {p.kind === 'organization' && (
         <>
-          <dt className="font-semibold">Bentuk Hukum</dt><dd>{p.legal_form || "—"}</dd>
-          <dt className="font-semibold">No. Registrasi</dt><dd>{p.registration_no || "—"}</dd>
+          <Field label="Bentuk Hukum" value={p.legal_form} />
+          <Field label="No. Registrasi" value={p.registration_no} />
+          <Field label="Tanggal Berdiri" value={p.established_at} />
         </>
       )}
     </dl>
+  );
+}
+
+function Field({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{label}</dt>
+      <dd className="mt-0.5 text-foreground">{value || <span className="text-muted-foreground">—</span>}</dd>
+    </div>
   );
 }

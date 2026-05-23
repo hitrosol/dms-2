@@ -35,7 +35,7 @@ func (u *User) Public() PublicView {
 }
 
 type CreateInput struct {
-	PartnerID int64  `validate:"required"`
-	Username string `validate:"required,min=3,max=64,alphanumunicode"`
-	Password string `validate:"required,min=10,max=128"`
+	PartnerID int64  `json:"partner_id" validate:"required"`
+	Username  string `json:"username" validate:"required,min=3,max=64,alphanumunicode"`
+	Password  string `json:"password" validate:"required,min=10,max=128"`
 }

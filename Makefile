@@ -1,4 +1,4 @@
-.PHONY: dev test test-int build migrate seed lint tidy db-up db-down
+.PHONY: dev test test-int build migrate seed lint tidy db-up db-down web-embed dev-full e2e
 
 db-up:
 	docker compose up -d postgres
@@ -32,3 +32,21 @@ lint:
 
 tidy:
 	go mod tidy
+
+# Build React and copy into the Go embed dir so `go run ./cmd/server` serves it.
+# Mirror what the Dockerfile does (see Dockerfile stage 2). Required before E2E
+# since Playwright targets http://localhost:8080 (the Go server), not vite dev.
+web-embed:
+	cd web && npm run build
+	rm -rf internal/platform/httpserver/webdist
+	cp -r web/dist internal/platform/httpserver/webdist
+
+# Full dev cycle for E2E: build frontend, embed, then run the server.
+# Use this when E2E tests need to run against an actual built bundle.
+dev-full: db-up web-embed
+	go run ./cmd/server
+
+# Run Playwright E2E. Assumes server is already running with embedded frontend
+# (use `make web-embed` + `make dev` first, or `make dev-full`).
+e2e:
+	cd web && npm run test:e2e

@@ -1,93 +1,158 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { PartnerCreateSchema, type PartnerCreate, type PartnerKind } from "./types";
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Link } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
+import { PartnerCreateSchema, type PartnerCreate, type PartnerKind } from './types';
+import { PageContainer } from '@/components/PageContainer';
+import { PageHeader } from '@/components/PageHeader';
+import { Card } from '@/ui/card';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
+import { Textarea } from '@/ui/textarea';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/ui/select';
 
 export function PartnerForm({ onSubmit }: { onSubmit: (d: PartnerCreate) => Promise<void> }) {
   const [kind, setKind] = useState<PartnerKind | null>(null);
   if (!kind) {
     return (
-      <div className="space-y-4 p-6">
-        <h2 className="text-xl font-bold">Pilih tipe Partner</h2>
-        <div className="flex gap-4">
-          <button onClick={() => setKind("person")} className="border p-6 rounded hover:bg-gray-50">
-            Person (individu)
-          </button>
-          <button onClick={() => setKind("organization")} className="border p-6 rounded hover:bg-gray-50">
-            Organization (perusahaan/yayasan)
-          </button>
+      <PageContainer>
+        <Link to="/admin/partner" className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+          <ChevronLeft className="w-4 h-4" /> Partner
+        </Link>
+        <PageHeader title="Partner Baru" subtitle="Pilih tipe partner terlebih dahulu." />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+          <Card
+            className="p-6 cursor-pointer hover:border-primary hover:shadow-md-soft transition"
+            onClick={() => setKind('person')}
+          >
+            <h3 className="font-medium">Person</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Individu dengan nama lengkap, NIK, gender, dsb.</p>
+          </Card>
+          <Card
+            className="p-6 cursor-pointer hover:border-primary hover:shadow-md-soft transition"
+            onClick={() => setKind('organization')}
+          >
+            <h3 className="font-medium">Organization</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Perusahaan, yayasan, koperasi, dsb.</p>
+          </Card>
         </div>
-      </div>
+      </PageContainer>
     );
   }
-  return <FormFields kind={kind} onSubmit={onSubmit} />;
+  return <FormFields kind={kind} onSubmit={onSubmit} onBack={() => setKind(null)} />;
 }
 
-function FormFields({ kind, onSubmit }: { kind: PartnerKind; onSubmit: (d: PartnerCreate) => Promise<void> }) {
+function FormFields({
+  kind, onSubmit, onBack,
+}: { kind: PartnerKind; onSubmit: (d: PartnerCreate) => Promise<void>; onBack: () => void }) {
   const form = useForm<PartnerCreate>({
     resolver: zodResolver(PartnerCreateSchema),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    defaultValues: { kind, active: true, lang: "id", timezone: "Asia/Jakarta" } as any,
+    defaultValues: { kind, active: true, lang: 'id', timezone: 'Asia/Jakarta' } as any,
   });
-  const onSub = form.handleSubmit(async (d) => { await onSubmit(d); });
+  const handleSub = form.handleSubmit(async (d) => { await onSubmit(d); });
 
   return (
-    <form onSubmit={onSub} className="space-y-4 p-6 max-w-2xl">
-      <input type="hidden" {...form.register("kind")} value={kind} />
+    <PageContainer>
+      <button onClick={onBack} className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+        <ChevronLeft className="w-4 h-4" /> Pilih tipe
+      </button>
+      <PageHeader
+        title={`Partner Baru — ${kind === 'person' ? 'Person' : 'Organization'}`}
+      />
+      <Card className="p-6 max-w-xl">
+        <form onSubmit={handleSub} className="space-y-4">
+          <input type="hidden" {...form.register('kind')} value={kind} />
 
-      <Field label="Nama" error={form.formState.errors.name?.message}>
-        <input {...form.register("name")} className="border p-2 w-full" />
-      </Field>
-      <Field label="Email" error={form.formState.errors.email?.message}>
-        <input type="email" {...form.register("email")} className="border p-2 w-full" />
-      </Field>
-      <Field label="Telepon"><input {...form.register("phone")} className="border p-2 w-full" /></Field>
-      <Field label="NPWP"><input {...form.register("tax_id")} className="border p-2 w-full" /></Field>
-
-      {kind === "person" && (
-        <fieldset className="border p-4 space-y-2">
-          <legend className="font-semibold">Data Person</legend>
-          <Field label="Gender">
-            <select {...form.register("person.gender")} className="border p-2 w-full">
-              <option value="">-</option>
-              <option value="male">Pria</option>
-              <option value="female">Wanita</option>
-              <option value="other">Lainnya</option>
-            </select>
+          <Field label="Nama" required error={form.formState.errors.name?.message}>
+            <Input {...form.register('name')} />
           </Field>
-          <Field label="Tanggal Lahir"><input type="date" {...form.register("person.birth_date")} className="border p-2 w-full" /></Field>
-          <Field label="Tempat Lahir"><input {...form.register("person.birth_place")} className="border p-2 w-full" /></Field>
-          <Field label="NIK (16 digit)"><input {...form.register("person.national_id")} className="border p-2 w-full" /></Field>
-        </fieldset>
-      )}
-
-      {kind === "organization" && (
-        <fieldset className="border p-4 space-y-2">
-          <legend className="font-semibold">Data Organization</legend>
-          <Field label="Bentuk Hukum">
-            <select {...form.register("organization.legal_form")} className="border p-2 w-full">
-              <option value="">-</option>
-              <option value="PT">PT</option><option value="CV">CV</option>
-              <option value="Yayasan">Yayasan</option><option value="Koperasi">Koperasi</option>
-              <option value="UD">UD</option>
-            </select>
+          <Field label="Email" error={form.formState.errors.email?.message}>
+            <Input type="email" {...form.register('email')} />
           </Field>
-          <Field label="No. Registrasi / NIB"><input {...form.register("organization.registration_no")} className="border p-2 w-full" /></Field>
-          <Field label="Tanggal Berdiri"><input type="date" {...form.register("organization.established_at")} className="border p-2 w-full" /></Field>
-        </fieldset>
-      )}
+          <Field label="Telepon">
+            <Input {...form.register('phone')} />
+          </Field>
+          <Field label="NPWP">
+            <Input {...form.register('tax_id')} />
+          </Field>
+          <Field label="Catatan">
+            <Textarea rows={3} {...form.register('notes')} />
+          </Field>
 
-      <button type="submit" className="bg-blue-500 text-white px-6 py-2 rounded">Simpan</button>
-    </form>
+          {kind === 'person' && (
+            <fieldset className="border-t border-border pt-4 space-y-4">
+              <legend className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">Data Person</legend>
+              <Field label="Gender">
+                <Select onValueChange={(v) => form.setValue('person.gender' as never, v as never)}>
+                  <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="male">Pria</SelectItem>
+                    <SelectItem value="female">Wanita</SelectItem>
+                    <SelectItem value="other">Lainnya</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Tanggal Lahir">
+                <Input type="date" {...form.register('person.birth_date')} />
+              </Field>
+              <Field label="Tempat Lahir">
+                <Input {...form.register('person.birth_place')} />
+              </Field>
+              <Field label="NIK (16 digit)">
+                <Input {...form.register('person.national_id')} />
+              </Field>
+            </fieldset>
+          )}
+
+          {kind === 'organization' && (
+            <fieldset className="border-t border-border pt-4 space-y-4">
+              <legend className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">Data Organization</legend>
+              <Field label="Bentuk Hukum">
+                <Select onValueChange={(v) => form.setValue('organization.legal_form' as never, v as never)}>
+                  <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PT">PT</SelectItem>
+                    <SelectItem value="CV">CV</SelectItem>
+                    <SelectItem value="Yayasan">Yayasan</SelectItem>
+                    <SelectItem value="Koperasi">Koperasi</SelectItem>
+                    <SelectItem value="UD">UD</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="No. Registrasi / NIB">
+                <Input {...form.register('organization.registration_no')} />
+              </Field>
+              <Field label="Tanggal Berdiri">
+                <Input type="date" {...form.register('organization.established_at')} />
+              </Field>
+            </fieldset>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={onBack}>Batal</Button>
+            <Button type="submit">Simpan</Button>
+          </div>
+        </form>
+      </Card>
+    </PageContainer>
   );
 }
 
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+function Field({
+  label, required, error, children,
+}: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <label className="block text-sm font-medium mb-1">{label}</label>
+    <div className="space-y-1.5">
+      <Label>
+        {label}{required && <span className="text-destructive ml-0.5">*</span>}
+      </Label>
       {children}
-      {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );
 }
