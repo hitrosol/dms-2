@@ -12,7 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"dms-2/internal/modules/core"
-	_ "dms-2/internal/modules/sp3" // blank import registers sp3 module
+	"dms-2/internal/modules/sp3"
 	"dms-2/internal/platform/config"
 	"dms-2/internal/platform/db"
 	"dms-2/internal/platform/httpserver"
@@ -80,6 +80,19 @@ func main() {
 	router.Route("/api/v1", func(r chi.Router) {
 		modulekit.MountAll(r, ordered)
 	})
+
+	// Internal endpoints for the Hocuspocus collab sidecar. Sits OUTSIDE /api/v1
+	// because it isn't part of the versioned public API surface — it's an
+	// internal control plane that requires X-Internal-Token + private network.
+	router.Route("/api/_internal/collab", func(r chi.Router) {
+		r.Use(httpserver.InternalTokenMiddleware)
+		for _, m := range ordered {
+			if sp3Mod, ok := m.(*sp3.Module); ok {
+				sp3Mod.MountInternalRoutes(r)
+			}
+		}
+	})
+
 	router.Handle("/*", httpserver.StaticHandler())
 
 	srv := httpserver.New(":"+cfg.Port, router, logger)

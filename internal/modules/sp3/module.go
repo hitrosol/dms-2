@@ -12,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"dms-2/internal/modules/core/auth"
+	"dms-2/internal/modules/core/session"
+	"dms-2/internal/modules/core/user"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/image"
 	"dms-2/internal/modules/sp3/team"
@@ -28,6 +30,10 @@ type Module struct {
 	wsSvc   *workspace.Service
 	teamSvc *team.Service
 	docSvc  *document.Service
+
+	// For the internal collab handler — instantiated in Boot, mounted via
+	// MountInternalRoutes (called from cmd/server/main.go at root level).
+	collabHandler *document.CollabHandler
 }
 
 func New() *Module { return &Module{} }
@@ -56,6 +62,10 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 
 	docRepo := document.NewRepository(deps.DB)
 	m.docSvc = document.NewService(docRepo, m.wsSvc)
+
+	sessRepo := session.NewRepository(deps.DB)
+	userRepo := user.NewRepository(deps.DB)
+	m.collabHandler = document.NewCollabHandler(m.docSvc, sessRepo, userRepo)
 
 	return nil
 }
@@ -87,6 +97,15 @@ func (m *Module) MountRoutes(r chi.Router) {
 		//   GET  /sp3/image/{filename}
 		imgHandler.Mount(r)
 	})
+}
+
+// MountInternalRoutes mounts the Hocuspocus-facing internal endpoints. Caller
+// is responsible for applying the InternalTokenMiddleware before calling this
+// (the router passed here is already protected).
+//
+// Mounted paths (relative to caller's router): /verify, /release, /heartbeat.
+func (m *Module) MountInternalRoutes(r chi.Router) {
+	m.collabHandler.Mount(r)
 }
 
 func init() { modulekit.Register(New()) }
