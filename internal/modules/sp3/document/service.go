@@ -199,3 +199,76 @@ func (s *Service) GetRevision(ctx context.Context, revisionID, userID int64) (*R
 	_ = json.RawMessage(nil)
 	return rv, nil
 }
+
+// CollabVerification is the data returned to Hocuspocus after a session +
+// permission check has succeeded (or been bumped from editor → viewer).
+type CollabVerification struct {
+	UserID      int64  `json:"user_id"`
+	Mode        string `json:"mode"`         // "editor" | "viewer"
+	DisplayName string `json:"display_name"`
+	Color       string `json:"color"`
+}
+
+// VerifyCollabConnection runs Hocuspocus's session+permission verification
+// flow. Returns the verification payload OR a typed error mapped by the
+// handler to HTTP status (401/403/404).
+func (s *Service) VerifyCollabConnection(ctx context.Context, docID, userID int64, displayName string) (*CollabVerification, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+
+	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
+	if err != nil { return nil, err }
+
+	current, err := s.repo.GetEditorCount(ctx, docID)
+	if err != nil { return nil, err }
+
+	mode, allow := decideMode(rr.Roles, current)
+	if !allow { return nil, ErrForbidden }
+
+	if mode == "editor" {
+		// Atomic check-and-increment — race-safe under SELECT FOR UPDATE.
+		_, ok, err := s.repo.TryIncrementEditorCount(ctx, docID)
+		if err != nil { return nil, err }
+		if !ok {
+			// Race: someone took the last slot between GetEditorCount and increment.
+			mode = "viewer"
+		}
+	}
+
+	return &CollabVerification{
+		UserID:      userID,
+		Mode:        mode,
+		DisplayName: displayName,
+		Color:       pickColor(userID),
+	}, nil
+}
+
+// ReleaseCollabEditor decrements the editor count for the document.
+// Idempotent — no error if count is already zero.
+func (s *Service) ReleaseCollabEditor(ctx context.Context, docID int64) error {
+	return s.repo.DecrementEditorCount(ctx, docID)
+}
+
+// ReconcileEditorCounts is called by the periodic heartbeat from Hocuspocus
+// with the authoritative list of active editor sessions per document. Any
+// document with stale counts (e.g. Hocuspocus restarted) is reset.
+func (s *Service) ReconcileEditorCounts(ctx context.Context, counts map[int64]int) error {
+	for docID, count := range counts {
+		if err := s.repo.ResetEditorCount(ctx, docID, count); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pickColor returns a deterministic hex color from a small palette indexed
+// by userID — stable across sessions so the same user always gets the same
+// cursor color.
+func pickColor(userID int64) string {
+	palette := []string{
+		"#7c3aed", "#0ea5e9", "#22c55e", "#f59e0b", "#ef4444",
+		"#ec4899", "#14b8a6", "#8b5cf6", "#f97316", "#06b6d4",
+	}
+	if userID < 0 { userID = -userID }
+	return palette[int(userID)%len(palette)]
+}

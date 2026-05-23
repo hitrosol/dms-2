@@ -110,6 +110,18 @@ func (r *Repository) ResetEditorCount(ctx context.Context, docID int64, count in
 	return err
 }
 
+// GetEditorCount returns the current active editor count for a document.
+// Used as a fast read before attempting the atomic increment.
+func (r *Repository) GetEditorCount(ctx context.Context, docID int64) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx,
+		`SELECT active_editor_count FROM sp3_document WHERE id = $1`, docID).Scan(&n)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return n, err
+}
+
 // ListForWorkspace returns non-archived documents for the workspace,
 // ordered by updated_at DESC.
 func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([]*Document, error) {
