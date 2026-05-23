@@ -15,5 +15,22 @@ services:
       timeout: 5s
       retries: 10
 
+  collab:
+    build: ./collab
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 1234
+      PG_URL: postgres://sp3_collab_writer:${COLLAB_PG_PASSWORD}@postgres:5432/dms?sslmode=disable
+      GO_BASE_URL: http://host.docker.internal:8080
+      INTERNAL_TOKEN: ${COLLAB_INTERNAL_TOKEN}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "1234:1234"
+      - "1235:1235"
+    restart: unless-stopped
+
 volumes:
   pgdata:
