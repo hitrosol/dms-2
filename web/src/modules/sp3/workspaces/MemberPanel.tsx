@@ -9,7 +9,6 @@ import {
 import { fetchTeams } from '@/api/sp3-team';
 import type { WorkspaceRole } from './types';
 import { ApiError } from '@/api/types';
-import { Input } from '@/ui/input';
 import { Button } from '@/ui/button';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -20,6 +19,7 @@ import {
 import { RoleBadge } from '@/components/RoleBadge';
 import { EmptyState } from '@/components/EmptyState';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { UserPicker } from '@/components/UserPicker';
 
 const ROLES: WorkspaceRole[] = ['drafter', 'reviewer', 'approver', 'admin_sp3', 'user'];
 
@@ -41,7 +41,7 @@ export function MemberPanel({ workspaceId }: Props) {
     queryFn: () => fetchTeams(workspaceId),
   });
 
-  const [newUserId, setNewUserId] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [pendingRemove, setPendingRemove] = useState<number | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<number | null>(null);
 
@@ -52,7 +52,7 @@ export function MemberPanel({ workspaceId }: Props) {
 
   const addMut = useMutation({
     mutationFn: (uid: number) => addMember(workspaceId, uid),
-    onSuccess: () => { invalidateMembers(); setNewUserId(''); toast.success('Anggota ditambahkan'); },
+    onSuccess: () => { invalidateMembers(); setSelectedUserId(null); toast.success('Anggota ditambahkan'); },
     onError: (err) => toast.error(err instanceof ApiError ? err.body.message : 'Gagal'),
   });
   const removeMut = useMutation({
@@ -81,14 +81,17 @@ export function MemberPanel({ workspaceId }: Props) {
           User harus jadi anggota workspace dulu sebelum bisa diberi role.
         </p>
         <div className="flex gap-2 mt-3 max-w-md">
-          <Input
-            type="number" value={newUserId}
-            onChange={(e) => setNewUserId(e.target.value)}
-            placeholder="User ID"
-          />
+          <div className="flex-1">
+            <UserPicker
+              value={selectedUserId}
+              onChange={setSelectedUserId}
+              excludeUserIds={(members.data ?? []).map((m) => m.user_id)}
+              placeholder="Pilih user untuk ditambahkan..."
+            />
+          </div>
           <Button
-            onClick={() => { const n = Number(newUserId); if (n > 0) addMut.mutate(n); }}
-            disabled={addMut.isPending || !newUserId}
+            onClick={() => { if (selectedUserId) addMut.mutate(selectedUserId); }}
+            disabled={addMut.isPending || !selectedUserId}
           >
             <Plus className="w-4 h-4 mr-1" /> Anggota
           </Button>

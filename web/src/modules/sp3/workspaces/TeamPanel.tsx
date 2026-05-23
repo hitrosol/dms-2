@@ -11,6 +11,7 @@ import { Input } from '@/ui/input';
 import { Button } from '@/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { UserPicker } from '@/components/UserPicker';
 
 interface Props { workspaceId: number; }
 
@@ -118,11 +119,11 @@ function TeamMembersInner({ workspaceId, teamId }: MembersInnerProps) {
     queryKey: ['sp3-team-members', teamId],
     queryFn: () => fetchTeamMembers(workspaceId, teamId),
   });
-  const [newUid, setNewUid] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
 
   const addMut = useMutation({
     mutationFn: (uid: number) => addTeamMember(workspaceId, teamId, uid),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sp3-team-members', teamId] }); setNewUid(''); toast.success('Member ditambahkan'); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sp3-team-members', teamId] }); setSelectedUserId(null); toast.success('Member ditambahkan'); },
     onError: (err) => toast.error(err instanceof ApiError ? err.body.message : 'Gagal'),
   });
   const remMut = useMutation({
@@ -133,15 +134,18 @@ function TeamMembersInner({ workspaceId, teamId }: MembersInnerProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2 max-w-xs">
-        <Input
-          type="number" value={newUid}
-          onChange={(e) => setNewUid(e.target.value)}
-          placeholder="User ID"
-        />
+      <div className="flex gap-2 max-w-sm">
+        <div className="flex-1">
+          <UserPicker
+            value={selectedUserId}
+            onChange={setSelectedUserId}
+            excludeUserIds={(members.data ?? []).map((m) => m.user_id)}
+            placeholder="Pilih user..."
+          />
+        </div>
         <Button
-          onClick={() => { const n = Number(newUid); if (n > 0) addMut.mutate(n); }}
-          disabled={addMut.isPending || !newUid}
+          onClick={() => { if (selectedUserId) addMut.mutate(selectedUserId); }}
+          disabled={addMut.isPending || !selectedUserId}
           size="sm"
         >
           + Member
