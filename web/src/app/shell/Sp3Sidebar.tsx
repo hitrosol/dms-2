@@ -26,27 +26,41 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserMenu } from './UserMenu';
 import { WorkspaceDocTree } from '@/modules/sp3/workspaces/WorkspaceDocTree';
 
-type SectionKey = 'my' | 'shared' | 'favorites';
+// Section order shown in the sidebar — favorites first, then collaborative
+// workspaces I created, then ones I'm a member of but didn't create, then
+// my private (single-member) workspaces last.
+const SECTION_ORDER = ['favorites', 'workspace', 'shared', 'private'] as const;
+type SectionKey = (typeof SECTION_ORDER)[number];
 
 const SECTION_LABELS: Record<SectionKey, string> = {
-  my: 'MY WORKSPACES',
-  shared: 'SHARED WITH ME',
   favorites: 'FAVORITES',
+  workspace: 'WORKSPACE',
+  shared: 'SHARED',
+  private: 'PRIVATE',
 };
 
 function bucketize(workspaces: Workspace[], userId: number | undefined) {
-  const my: Workspace[] = [];
-  const shared: Workspace[] = [];
   const favorites: Workspace[] = [];
+  const workspace: Workspace[] = [];
+  const shared: Workspace[] = [];
+  const privateWs: Workspace[] = [];
   for (const w of workspaces) {
-    if (userId != null && w.created_by === userId) {
-      my.push(w);
+    const isMine = userId != null && w.created_by === userId;
+    if (isMine) {
+      // I created this workspace. If it's just me, it's PRIVATE; otherwise
+      // it's a collaborative WORKSPACE.
+      if (w.member_count > 1) {
+        workspace.push(w);
+      } else {
+        privateWs.push(w);
+      }
     } else {
+      // Created by someone else and I'm a member.
       shared.push(w);
     }
     if (w.is_favorite) favorites.push(w);
   }
-  return { my, shared, favorites };
+  return { favorites, workspace, shared, private: privateWs };
 }
 
 export function Sp3Sidebar() {
@@ -152,7 +166,7 @@ export function Sp3Sidebar() {
           <div className="px-4 py-2 text-xs text-destructive">Gagal memuat workspaces</div>
         )}
 
-        {(['my', 'shared', 'favorites'] as SectionKey[]).map((key) => (
+        {SECTION_ORDER.map((key) => (
           <Section
             key={key}
             label={SECTION_LABELS[key]}

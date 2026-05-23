@@ -1,12 +1,20 @@
-const STORAGE_KEY = 'sp3-sidebar-state-v1';
+// Storage key bumped to v2 when sidebar sections changed from
+// {my, shared, favorites} → {favorites, workspace, shared, private}.
+// Old v1 entries are ignored (no migration; defaults all-expanded).
+const STORAGE_KEY = 'sp3-sidebar-state-v2';
 
 export interface PersistedSidebarState {
-  sections: { my: boolean; shared: boolean; favorites: boolean };
+  sections: {
+    favorites: boolean;
+    workspace: boolean;
+    shared: boolean;
+    private: boolean;
+  };
   expandedWorkspaceIds: number[];
 }
 
 const DEFAULT: PersistedSidebarState = {
-  sections: { my: true, shared: true, favorites: true },
+  sections: { favorites: true, workspace: true, shared: true, private: true },
   expandedWorkspaceIds: [],
 };
 

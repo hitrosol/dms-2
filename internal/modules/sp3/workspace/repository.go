@@ -45,17 +45,20 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Workspace, er
 		return nil, fmt.Errorf("create workspace: %w", err)
 	}
 	ws.IsFavorite = false
+	ws.MemberCount = 0
 	return &ws, nil
 }
 
-// Get fetches a workspace and includes the current user's favorite flag.
+// Get fetches a workspace and includes the current user's favorite flag
+// and the workspace's member count.
 // Pass userID=0 to skip the favorite lookup (always false).
 func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, error) {
 	var ws Workspace
 	err := r.db.QueryRow(ctx, `
 		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.settings_json,
 		       w.created_at, w.created_by, w.updated_at, w.updated_by,
-		       (f.user_id IS NOT NULL) AS is_favorite
+		       (f.user_id IS NOT NULL) AS is_favorite,
+		       (SELECT COUNT(*) FROM sp3_workspace_member m WHERE m.workspace_id = w.id) AS member_count
 		  FROM sp3_workspace w
 		  LEFT JOIN sp3_workspace_favorite f
 		         ON f.workspace_id = w.id AND f.user_id = $2
@@ -63,7 +66,7 @@ func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, err
 	).Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
 		&ws.NumberingPattern, &ws.Settings,
 		&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
-		&ws.IsFavorite)
+		&ws.IsFavorite, &ws.MemberCount)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -119,12 +122,13 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 }
 
 // ListForUser returns workspaces where the user is a member, with is_favorite
-// flag populated from their personal favorite table row (if any).
+// flag and total member_count populated.
 func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspace, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.settings_json,
 		       w.created_at, w.created_by, w.updated_at, w.updated_by,
-		       (f.user_id IS NOT NULL) AS is_favorite
+		       (f.user_id IS NOT NULL) AS is_favorite,
+		       (SELECT COUNT(*) FROM sp3_workspace_member mc WHERE mc.workspace_id = w.id) AS member_count
 		  FROM sp3_workspace w
 		  JOIN sp3_workspace_member m ON m.workspace_id = w.id
 		  LEFT JOIN sp3_workspace_favorite f
@@ -141,7 +145,7 @@ func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspac
 		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
 			&ws.NumberingPattern, &ws.Settings,
 			&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
-			&ws.IsFavorite); err != nil {
+			&ws.IsFavorite, &ws.MemberCount); err != nil {
 			return nil, err
 		}
 		out = append(out, &ws)

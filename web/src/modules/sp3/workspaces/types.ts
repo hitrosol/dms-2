@@ -6,6 +6,7 @@ export interface Workspace {
   numbering_pattern: string;
   settings?: unknown;
   is_favorite: boolean;
+  member_count: number;
   created_at: string;
   created_by?: number | null;
   updated_at: string;
