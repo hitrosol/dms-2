@@ -10,6 +10,7 @@ import { Skeleton } from '@/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { UserPlus, Users as UsersIcon } from 'lucide-react';
 import type { User } from './api';
+import { CreateUserDialog } from './CreateUserDialog';
 
 export function UsersListPage() {
   const [page, setPage] = useState(1);
@@ -36,9 +37,13 @@ export function UsersListPage() {
         title="Users"
         subtitle="Kelola user dan akses ke modul."
         action={
-          <Button>
-            <UserPlus className="w-4 h-4 mr-2" /> User Baru
-          </Button>
+          <CreateUserDialog
+            trigger={
+              <Button>
+                <UserPlus className="w-4 h-4 mr-2" /> User Baru
+              </Button>
+            }
+          />
         }
       />
       <Card>
