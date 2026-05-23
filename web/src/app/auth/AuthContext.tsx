@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client';
+import { getMe } from '../../api/auth';
 import { CurrentUser, MenuNode } from '../../api/types';
 
 type LoginResponse = { user_id: number; must_change_password: boolean };
@@ -34,11 +35,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // optimistic: try to fetch menus; if it works we're authenticated
+    // optimistic: try to fetch menus + identity in parallel
     (async () => {
       try {
-        const menus = await api<MenuNode[]>('/menus/me');
-        setState({ user: null, menus, mustChangePassword: false, ready: true });
+        const [menus, me] = await Promise.all([
+          api<MenuNode[]>('/menus/me'),
+          getMe(),
+        ]);
+        setState({ user: me, menus, mustChangePassword: false, ready: true });
       } catch {
         setState((s) => ({ ...s, ready: true }));
       }
@@ -50,13 +54,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
-    await refreshMenus();
+    // After login, refresh identity + menus
+    const [me, menus] = await Promise.all([
+      getMe().catch(() => ({ id: res.user_id, username })),
+      api<MenuNode[]>('/menus/me').catch(() => []),
+    ]);
     setState((s) => ({
       ...s,
-      user: { id: res.user_id, username },
+      user: me,
+      menus,
       mustChangePassword: res.must_change_password,
     }));
-  }, [refreshMenus]);
+  }, []);
 
   const logout = useCallback(async () => {
     await api<void>('/auth/logout', { method: 'POST' });
