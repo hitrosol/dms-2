@@ -10,16 +10,12 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-// Service-layer sentinel errors. Handlers should use errors.Is.
 var (
 	ErrInvalidRole          = errors.New("invalid role")
 	ErrInvalidPrincipalType = errors.New("invalid principal_type")
 	ErrUserNotMember        = errors.New("user is not a workspace member")
 )
 
-// Whitelists for polymorphic principal/role inputs. The DB enum enforces
-// these too, but the service rejects bad values up-front with typed errors
-// so handlers can map them to 400 (instead of bubbling a pg error as 500).
 var validRoles = map[string]bool{
 	"drafter": true, "reviewer": true, "approver": true, "admin_sp3": true, "user": true,
 }
@@ -50,15 +46,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Workspace, error
 	return s.repo.Create(ctx, in)
 }
 
-func (s *Service) Get(ctx context.Context, id int64) (*Workspace, error) {
-	return s.repo.Get(ctx, id)
+func (s *Service) Get(ctx context.Context, id, userID int64) (*Workspace, error) {
+	return s.repo.Get(ctx, id, userID)
 }
 
-func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Workspace, error) {
+func (s *Service) Update(ctx context.Context, id, userID int64, in UpdateInput) (*Workspace, error) {
 	if err := s.validate.Struct(&in); err != nil {
 		return nil, fmt.Errorf("validate: %w", err)
 	}
-	return s.repo.Update(ctx, id, in)
+	return s.repo.Update(ctx, id, userID, in)
 }
 
 func (s *Service) Delete(ctx context.Context, id int64) error {
@@ -67,6 +63,32 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 
 func (s *Service) ListForUser(ctx context.Context, userID int64) ([]*Workspace, error) {
 	return s.repo.ListForUser(ctx, userID)
+}
+
+// AddFavorite returns ErrNotFound if the workspace doesn't exist; otherwise
+// the favorite row is upserted (no-op if already favorited).
+func (s *Service) AddFavorite(ctx context.Context, workspaceID, userID int64) error {
+	exists, err := s.repo.WorkspaceExists(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return s.repo.AddFavorite(ctx, workspaceID, userID)
+}
+
+// RemoveFavorite returns ErrNotFound if the workspace doesn't exist; otherwise
+// the favorite row is deleted (no-op if not present).
+func (s *Service) RemoveFavorite(ctx context.Context, workspaceID, userID int64) error {
+	exists, err := s.repo.WorkspaceExists(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return s.repo.RemoveFavorite(ctx, workspaceID, userID)
 }
 
 // --- Members ---
@@ -93,9 +115,6 @@ func (s *Service) GrantRole(ctx context.Context, workspaceID int64,
 	if !validPrincipalTypes[principalType] {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidPrincipalType, principalType)
 	}
-	// When principal is a user, require they're already a workspace member.
-	// (Team grants don't require team membership in the workspace — teams
-	// are workspace-scoped already via sp3_team.workspace_id.)
 	if principalType == "user" {
 		ok, err := s.repo.IsMember(ctx, workspaceID, principalID)
 		if err != nil {

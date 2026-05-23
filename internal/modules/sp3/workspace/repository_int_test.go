@@ -36,7 +36,7 @@ func TestRepository_CreateGetUpdateDelete(t *testing.T) {
 	}
 
 	// Get
-	got, err := repo.Get(ctx, ws.ID)
+	got, err := repo.Get(ctx, ws.ID, 0)
 	require.NoError(t, err)
 	if got.Name != "HRD Workspace" {
 		t.Fatalf("Get returned wrong name: %s", got.Name)
@@ -44,7 +44,7 @@ func TestRepository_CreateGetUpdateDelete(t *testing.T) {
 
 	// Update
 	newName := "HRD Updated"
-	upd, err := repo.Update(ctx, ws.ID, workspace.UpdateInput{Name: &newName})
+	upd, err := repo.Update(ctx, ws.ID, 0, workspace.UpdateInput{Name: &newName})
 	require.NoError(t, err)
 	if upd.Name != "HRD Updated" {
 		t.Fatalf("Update did not apply: %+v", upd)
@@ -52,7 +52,7 @@ func TestRepository_CreateGetUpdateDelete(t *testing.T) {
 
 	// Delete
 	require.NoError(t, repo.Delete(ctx, ws.ID))
-	if _, err := repo.Get(ctx, ws.ID); !errors.Is(err, workspace.ErrNotFound) {
+	if _, err := repo.Get(ctx, ws.ID, 0); !errors.Is(err, workspace.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound after delete, got: %v", err)
 	}
 

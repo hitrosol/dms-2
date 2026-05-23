@@ -18,8 +18,6 @@ type Handler struct {
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
-// Mount registers all workspace routes onto the provided router. Callers
-// are responsible for wrapping with auth middleware.
 func (h *Handler) Mount(r chi.Router) {
 	r.Route("/workspace", func(r chi.Router) {
 		r.Get("/", h.list)
@@ -28,6 +26,9 @@ func (h *Handler) Mount(r chi.Router) {
 			r.Get("/", h.get)
 			r.Patch("/", h.update)
 			r.Delete("/", h.del)
+
+			r.Post("/favorite", h.favorite)
+			r.Delete("/favorite", h.unfavorite)
 
 			r.Get("/member", h.listMembers)
 			r.Post("/member", h.addMember)
@@ -79,7 +80,6 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, apierror.BadRequest(err.Error()))
 		return
 	}
-	// Bootstrap the creator as a member + admin_sp3 of the new workspace.
 	if uid, ok := auth.UserIDFromContext(r.Context()); ok {
 		_ = h.svc.AddMember(r.Context(), ws.ID, uid)
 		_, _ = h.svc.GrantRole(r.Context(), ws.ID, "admin_sp3", "user", uid)
@@ -93,7 +93,8 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, apierror.BadRequest("invalid id"))
 		return
 	}
-	ws, err := h.svc.Get(r.Context(), id)
+	uid, _ := auth.UserIDFromContext(r.Context())
+	ws, err := h.svc.Get(r.Context(), id, uid)
 	if errors.Is(err, ErrNotFound) {
 		apierror.Write(w, r, apierror.NotFound("workspace"))
 		return
@@ -116,7 +117,8 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, apierror.BadRequest("invalid json"))
 		return
 	}
-	ws, err := h.svc.Update(r.Context(), id, in)
+	uid, _ := auth.UserIDFromContext(r.Context())
+	ws, err := h.svc.Update(r.Context(), id, uid, in)
 	if errors.Is(err, ErrNotFound) {
 		apierror.Write(w, r, apierror.NotFound("workspace"))
 		return
@@ -135,6 +137,52 @@ func (h *Handler) del(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			apierror.Write(w, r, apierror.NotFound("workspace"))
+			return
+		}
+		apierror.Write(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- Favorites ---
+
+func (h *Handler) favorite(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	if err := h.svc.AddFavorite(r.Context(), id, uid); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			apierror.Write(w, r, apierror.NotFound("workspace"))
+			return
+		}
+		apierror.Write(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) unfavorite(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	if err := h.svc.RemoveFavorite(r.Context(), id, uid); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			apierror.Write(w, r, apierror.NotFound("workspace"))
 			return
