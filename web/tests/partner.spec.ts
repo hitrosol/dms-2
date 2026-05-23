@@ -13,19 +13,12 @@ import { test, expect, type Page } from "@playwright/test";
  *  - Detail page uses shadcn Tabs (role="tab" for triggers — not button)
  *  - Empty role state renders the EmptyState component: title "Belum ada role"
  *
- * KNOWN PRODUCT ISSUES (uncovered while writing this test, out-of-scope to fix here):
- *  1. internal/modules/core/partner/model.go Partner struct has no JSON tags
- *     → API returns PascalCase keys, so PartnerDetail / PartnerList that read
- *       p.id / p.name (lowercase) render "Partner tidak ditemukan." This makes
- *       the post-create detail page unusable until JSON tags are added (mirrors
- *       the User-struct fix in task #20).
- *  2. The Person form's zod schema rejects empty-string values for optional
- *     length/regex fields (person.national_id, person.birth_date). RHF tracks
- *     empty inputs as "" not undefined, so we must populate valid values to
- *     clear validation. Working around it here by filling valid dummy values.
- *
- * Until (1) is fixed the detail-page steps cannot be exercised end-to-end, so
- * the post-create assertions live behind a `test.fixme`-style block below.
+ * Known product caveat (worked around in this test):
+ *  - The Person form's zod schema rejects empty-string values for optional
+ *    length/regex fields (person.national_id, person.birth_date). RHF tracks
+ *    empty inputs as "" not undefined, so we populate valid dummy values to
+ *    clear validation. Fixing this in product would need
+ *    z.preprocess((v) => v === "" ? undefined : v, ...) on those fields.
  */
 test("partner CRUD + role panel flow", async ({ page }) => {
   // ── Login (robust against fresh-seed vs rotated DB) ────────────────────────
@@ -74,12 +67,8 @@ test("partner CRUD + role panel flow", async ({ page }) => {
 
 /**
  * Detail-page + role-tab flow.
- *
- * Marked fixme until the Partner struct gets JSON tags. With the current
- * PascalCase response shape the detail page renders "Partner tidak ditemukan."
- * and the h1/heading/tab assertions cannot pass.
  */
-test.fixme("partner detail + role tab (blocked on Partner JSON tags)", async ({ page }) => {
+test("partner detail + role tab", async ({ page }) => {
   await loginAsAdmin(page);
 
   // Create via API directly so the test is self-contained.

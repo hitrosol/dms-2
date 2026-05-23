@@ -10,35 +10,35 @@ const (
 )
 
 type Partner struct {
-	ID             int64
-	Kind           Kind
-	Name           string
-	DisplayName    *string
-	Email          *string
-	Phone          *string
-	TaxID          *string
-	Website        *string
-	Notes          *string
-	Active         bool
-	AddressLine    *string
-	City           *string
-	Province       *string
-	PostalCode     *string
-	CountryCode    *string
-	Gender         *string
-	BirthDate      *time.Time
-	BirthPlace     *string
-	NationalID     *string
-	LegalForm      *string
-	RegistrationNo *string
-	EstablishedAt  *time.Time
-	ParentID       *int64
-	Lang           string
-	Timezone       string
-	CreatedAt      time.Time
-	CreatedBy      *int64
-	UpdatedAt      time.Time
-	UpdatedBy      *int64
+	ID             int64      `json:"id"`
+	Kind           Kind       `json:"kind"`
+	Name           string     `json:"name"`
+	DisplayName    *string    `json:"display_name,omitempty"`
+	Email          *string    `json:"email,omitempty"`
+	Phone          *string    `json:"phone,omitempty"`
+	TaxID          *string    `json:"tax_id,omitempty"`
+	Website        *string    `json:"website,omitempty"`
+	Notes          *string    `json:"notes,omitempty"`
+	Active         bool       `json:"active"`
+	AddressLine    *string    `json:"address_line,omitempty"`
+	City           *string    `json:"city,omitempty"`
+	Province       *string    `json:"province,omitempty"`
+	PostalCode     *string    `json:"postal_code,omitempty"`
+	CountryCode    *string    `json:"country_code,omitempty"`
+	Gender         *string    `json:"gender,omitempty"`
+	BirthDate      *time.Time `json:"birth_date,omitempty"`
+	BirthPlace     *string    `json:"birth_place,omitempty"`
+	NationalID     *string    `json:"national_id,omitempty"`
+	LegalForm      *string    `json:"legal_form,omitempty"`
+	RegistrationNo *string    `json:"registration_no,omitempty"`
+	EstablishedAt  *time.Time `json:"established_at,omitempty"`
+	ParentID       *int64     `json:"parent_id,omitempty"`
+	Lang           string     `json:"lang"`
+	Timezone       string     `json:"timezone"`
+	CreatedAt      time.Time  `json:"created_at"`
+	CreatedBy      *int64     `json:"created_by,omitempty"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	UpdatedBy      *int64     `json:"updated_by,omitempty"`
 }
 
 type AddressInput struct {
