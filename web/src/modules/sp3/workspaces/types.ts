@@ -2,13 +2,14 @@ export interface Workspace {
   id: number;
   name: string;
   slug: string;
-  description?: string;
+  description?: string | null;
   numbering_pattern: string;
-  settings: Record<string, unknown>;
+  settings?: unknown;
+  is_favorite: boolean;
   created_at: string;
-  created_by?: number;
+  created_by?: number | null;
   updated_at: string;
-  updated_by?: number;
+  updated_by?: number | null;
 }
 
 export interface WorkspaceMember {
