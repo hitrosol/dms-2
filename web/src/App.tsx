@@ -25,6 +25,7 @@ export default function App() {
         <Route path="/sp3/*" element={
           <Suspense fallback={<div>Loading…</div>}><Sp3Module /></Suspense>
         } />
+        <Route path="/auth/change-password" element={<ChangePasswordPage />} />
       </Route>
     </Routes>
   );
