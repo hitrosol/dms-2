@@ -1,0 +1,201 @@
+package document
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/go-playground/validator/v10"
+
+	"dms-2/internal/modules/sp3/workspace"
+)
+
+var (
+	ErrForbidden         = errors.New("document: forbidden")
+	ErrInvalidInput      = errors.New("document: invalid input")
+	ErrWorkspaceNotFound = errors.New("document: workspace not found")
+)
+
+// Roles that allow VIEWING documents in a workspace.
+var readRoles = map[string]bool{
+	"drafter": true, "reviewer": true, "approver": true, "admin_sp3": true,
+}
+
+// Roles that allow CREATE/UPDATE.
+var writeRoles = map[string]bool{
+	"drafter": true, "admin_sp3": true,
+}
+
+// Roles that allow DELETE (in addition to document creator).
+var deleteRoles = map[string]bool{
+	"admin_sp3": true,
+}
+
+// RoleResolver is the workspace dependency: resolves a user's effective roles
+// in a workspace (union of direct user grants + team-based grants).
+type RoleResolver interface {
+	ResolveUserRoles(ctx context.Context, workspaceID, userID int64) (*workspace.ResolvedRoles, error)
+	// WorkspaceExists returns true if the workspace row exists. Used to
+	// distinguish 404-workspace from 403-not-member.
+	WorkspaceExists(ctx context.Context, workspaceID int64) (bool, error)
+}
+
+type Service struct {
+	repo     *Repository
+	roles    RoleResolver
+	validate *validator.Validate
+}
+
+func NewService(repo *Repository, roles RoleResolver) *Service {
+	return &Service{
+		repo:     repo,
+		roles:    roles,
+		validate: validator.New(validator.WithRequiredStructEnabled()),
+	}
+}
+
+// hasAny returns true if any role in `held` is in the allowed set.
+func hasAny(held []string, allowed map[string]bool) bool {
+	for _, r := range held {
+		if allowed[r] {
+			return true
+		}
+	}
+	return false
+}
+
+// requireRoles checks the caller has at least one of the `allowed` roles
+// in the workspace. Returns ErrForbidden when no match.
+// Membership is enforced because ResolveUserRoles only returns roles when
+// the user actually has assignments — a non-member has empty roles, which
+// fails hasAny() naturally.
+func (s *Service) requireRoles(ctx context.Context, workspaceID, userID int64, allowed map[string]bool) error {
+	rr, err := s.roles.ResolveUserRoles(ctx, workspaceID, userID)
+	if err != nil {
+		return err
+	}
+	if !hasAny(rr.Roles, allowed) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func (s *Service) Create(ctx context.Context, workspaceID, userID int64, in CreateInput) (*Document, error) {
+	if err := s.validate.Struct(&in); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if err := s.requireRoles(ctx, workspaceID, userID, writeRoles); err != nil {
+		return nil, err
+	}
+	return s.repo.Create(ctx, workspaceID, in)
+}
+
+func (s *Service) Get(ctx context.Context, docID, userID int64) (*Document, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+func (s *Service) ListForWorkspace(ctx context.Context, workspaceID, userID int64) ([]*Document, error) {
+	// Read role check first; gives empty array for pure 'user' role.
+	rr, err := s.roles.ResolveUserRoles(ctx, workspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !hasAny(rr.Roles, readRoles) {
+		// Distinguish non-member (no membership = forbidden) from
+		// member-but-only-'user' (return empty, which is the visibility rule).
+		// `ResolveUserRoles` returns empty for both, so we need an extra hint.
+		// Approach: if user has ANY assigned role (including bare 'user'),
+		// the workspace is "visible" → return empty list. Otherwise 403.
+		// `user` is a valid role per Plan 1's validRoles; check held includes it.
+		if len(rr.Roles) == 0 {
+			return nil, ErrForbidden
+		}
+		// Member with non-read roles only (e.g., pure 'user').
+		return []*Document{}, nil
+	}
+	return s.repo.ListForWorkspace(ctx, workspaceID)
+}
+
+func (s *Service) Update(ctx context.Context, docID, userID int64, in UpdateInput) (*Document, error) {
+	if err := s.validate.Struct(&in); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
+		return nil, err
+	}
+
+	if in.Title != nil {
+		if err := s.repo.UpdateTitle(ctx, docID, *in.Title); err != nil {
+			return nil, err
+		}
+	}
+	if in.Content != nil {
+		saveType := "autosave"
+		if in.SaveType != nil {
+			saveType = *in.SaveType
+		}
+		if err := s.repo.UpdateContent(ctx, docID, *in.Content, userID, saveType); err != nil {
+			return nil, err
+		}
+	}
+	// Return refreshed document.
+	return s.repo.Get(ctx, docID)
+}
+
+// Delete (soft) — caller must be admin_sp3 OR be the document creator.
+func (s *Service) Delete(ctx context.Context, docID, userID int64) error {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return err
+	}
+	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
+	if err != nil {
+		return err
+	}
+	allowed := hasAny(rr.Roles, deleteRoles)
+	if !allowed && (doc.CreatedBy == nil || *doc.CreatedBy != userID) {
+		return ErrForbidden
+	}
+	return s.repo.Archive(ctx, docID)
+}
+
+func (s *Service) ListRevisions(ctx context.Context, docID, userID int64, limit int) ([]RevisionSummary, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	return s.repo.ListRevisions(ctx, docID, limit)
+}
+
+func (s *Service) GetRevision(ctx context.Context, revisionID, userID int64) (*Revision, error) {
+	rv, err := s.repo.GetRevision(ctx, revisionID)
+	if err != nil {
+		return nil, err
+	}
+	// Need the parent document's workspace for permission gate.
+	doc, err := s.repo.Get(ctx, rv.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	// Discard json.RawMessage unused var — kept here only because pulled the doc:
+	_ = json.RawMessage(nil)
+	return rv, nil
+}
