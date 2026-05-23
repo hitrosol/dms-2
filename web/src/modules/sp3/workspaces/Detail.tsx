@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { fetchWorkspace } from '../../../api/sp3-workspace';
+import { ChevronLeft } from 'lucide-react';
+import { fetchWorkspace } from '@/api/sp3-workspace';
 import { MemberPanel } from './MemberPanel';
 import { TeamPanel } from './TeamPanel';
-
-type Tab = 'overview' | 'members' | 'teams' | 'settings';
+import { PageContainer } from '@/components/PageContainer';
+import { Card } from '@/ui/card';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/ui/tabs';
+import { Skeleton } from '@/ui/skeleton';
 
 export function WorkspaceDetail() {
   const { id } = useParams<{ id: string }>();
   const wsId = Number(id);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState('overview');
 
   const { data: ws, isLoading, error } = useQuery({
     queryKey: ['sp3-workspace', wsId],
@@ -18,47 +21,75 @@ export function WorkspaceDetail() {
     enabled: !Number.isNaN(wsId),
   });
 
-  if (isLoading) return <div className="p-6">Memuat…</div>;
-  if (error || !ws) return <div className="p-6 text-red-600">Tidak ditemukan</div>;
+  if (isLoading) {
+    return (
+      <PageContainer>
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-32 w-full" />
+      </PageContainer>
+    );
+  }
+  if (error || !ws) {
+    return (
+      <PageContainer>
+        <p className="text-sm text-destructive">Workspace tidak ditemukan.</p>
+      </PageContainer>
+    );
+  }
 
   return (
-    <div>
-      <div className="border-b">
-        <div className="px-6 pt-4">
-          <Link to="/sp3/workspaces" className="text-sm text-blue-600 hover:underline">← Workspace</Link>
-          <h1 className="text-2xl font-semibold mt-1">{ws.name}</h1>
-          <div className="text-sm text-gray-600 font-mono">{ws.slug}</div>
-          {ws.description && <p className="text-gray-700 mt-2">{ws.description}</p>}
+    <PageContainer>
+      <Link to="/sp3/workspaces" className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+        <ChevronLeft className="w-4 h-4" /> Workspace
+      </Link>
+      <div className="flex items-start gap-3">
+        <div className="w-12 h-12 rounded-xl bg-accent text-accent-foreground flex items-center justify-center font-semibold">
+          {ws.name.slice(0, 2).toUpperCase()}
         </div>
-        <div className="px-6 mt-4 flex gap-1 -mb-px">
-          {(['overview', 'members', 'teams', 'settings'] as Tab[]).map((t) => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`px-4 py-2 text-sm border-b-2 ${
-                tab === t
-                  ? 'border-blue-600 text-blue-600 font-medium'
-                  : 'border-transparent text-gray-600 hover:text-gray-900'
-              }`}>
-              {labelFor(t)}
-            </button>
-          ))}
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-semibold">{ws.name}</h1>
+          <div className="mt-1 text-sm text-muted-foreground font-mono">{ws.slug}</div>
+          {ws.description && (
+            <p className="mt-2 text-sm text-foreground/80">{ws.description}</p>
+          )}
         </div>
       </div>
-
-      <div className="p-6">
-        {tab === 'overview' && (
-          <div className="text-gray-600">
-            <p>Dokumen akan tampil di sini setelah modul document selesai dibangun (Plan 2).</p>
-            <p className="mt-2 text-sm">Pola penomoran: <code className="bg-gray-100 px-2 py-1 rounded">{ws.numbering_pattern}</code></p>
-          </div>
-        )}
-        {tab === 'members' && <MemberPanel workspaceId={wsId} />}
-        {tab === 'teams' && <TeamPanel workspaceId={wsId} />}
-        {tab === 'settings' && <div className="text-gray-500 italic">Settings panel — Plan berikutnya.</div>}
-      </div>
-    </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="members">Members &amp; Roles</TabsTrigger>
+          <TabsTrigger value="teams">Teams</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview">
+          <Card className="p-6">
+            <p className="text-sm text-muted-foreground">
+              Dokumen akan tampil di sini setelah modul document selesai dibangun (Plan 2).
+            </p>
+            <p className="mt-3 text-sm">
+              Pola penomoran:{' '}
+              <code className="bg-muted px-2 py-1 rounded font-mono text-xs">
+                {ws.numbering_pattern}
+              </code>
+            </p>
+          </Card>
+        </TabsContent>
+        <TabsContent value="members">
+          <Card className="p-6">
+            <MemberPanel workspaceId={wsId} />
+          </Card>
+        </TabsContent>
+        <TabsContent value="teams">
+          <Card className="p-6">
+            <TeamPanel workspaceId={wsId} />
+          </Card>
+        </TabsContent>
+        <TabsContent value="settings">
+          <Card className="p-6">
+            <p className="text-sm text-muted-foreground italic">Settings panel — Plan berikutnya.</p>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </PageContainer>
   );
-}
-
-function labelFor(t: Tab): string {
-  return { overview: 'Overview', members: 'Members & Roles', teams: 'Teams', settings: 'Settings' }[t];
 }
