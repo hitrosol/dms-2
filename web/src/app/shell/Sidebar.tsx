@@ -54,6 +54,7 @@ function renderItem(m: MenuNode, currentPath: string) {
       <Link
         key={m.code}
         to={m.route}
+        aria-current={active ? 'page' : undefined}
         className={cn(
           'flex items-center gap-2 px-5 py-2 text-sm transition-colors',
           active

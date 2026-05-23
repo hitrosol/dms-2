@@ -47,6 +47,7 @@ export function Topbar() {
             <span key={idx} className="flex items-center gap-1.5">
               {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />}
               <span
+                aria-current={isLast ? 'page' : undefined}
                 className={
                   isLast
                     ? 'text-foreground font-medium'
