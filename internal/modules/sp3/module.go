@@ -13,6 +13,7 @@ import (
 
 	"dms-2/internal/modules/core/auth"
 	"dms-2/internal/modules/sp3/document"
+	"dms-2/internal/modules/sp3/image"
 	"dms-2/internal/modules/sp3/team"
 	"dms-2/internal/modules/sp3/workspace"
 	"dms-2/internal/platform/modulekit"
@@ -63,6 +64,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 	wsHandler := workspace.NewHandler(m.wsSvc)
 	teamHandler := team.NewHandler(m.teamSvc)
 	docHandler := document.NewHandler(m.docSvc)
+	imgHandler := image.NewHandler()
 
 	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),
 	// so this handler is invoked with `r` already scoped under /sp3.
@@ -79,6 +81,11 @@ func (m *Module) MountRoutes(r chi.Router) {
 		//   GET/PATCH/DELETE /sp3/document/{id}
 		//   GET /sp3/document/{id}/revision[/{rid}]
 		r.Route("/document/{id}", docHandler.MountDocumentRoutes)
+
+		// Inline image upload + serve:
+		//   POST /sp3/image
+		//   GET  /sp3/image/{filename}
+		imgHandler.Mount(r)
 	})
 }
 

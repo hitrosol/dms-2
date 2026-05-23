@@ -15,6 +15,11 @@ interface ReturnShape {
   saveStatus: SaveStatus;
   /** Force a manual save (cancel debounce, save_type='manual'). Awaited. */
   forceManualSave: () => Promise<void>;
+  /** Save the supplied JSON immediately. Bypasses React state propagation —
+   *  use when triggering save right after a TipTap transaction whose new
+   *  doc isn't visible in the autosave hook's `content` arg yet (e.g.
+   *  inline image upload). */
+  saveExplicit: (content: unknown) => Promise<void>;
   /** Best-effort flush; intended for navigation events. */
   flush: () => Promise<void>;
 }
@@ -82,6 +87,36 @@ export function useAutosave({ documentId, content, debounceMs = 5000, enabled, o
     await doSave('manual');
   }, [doSave]);
 
+  const saveExplicit = useCallback(async (content: unknown) => {
+    if (!enabled || !documentId) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    // Update the ref so subsequent autosave logic also sees this snapshot.
+    latestContentRef.current = content;
+    const serialized = JSON.stringify(content ?? {});
+    if (serialized === lastSavedRef.current) {
+      setSaveStatus('saved');
+      return;
+    }
+    if (inflightRef.current) {
+      try { await inflightRef.current; } catch { /* ignore */ }
+    }
+    setSaveStatus('saving');
+    const p = (async () => {
+      try {
+        await updateDocument(documentId, { content, save_type: 'manual' });
+        lastSavedRef.current = serialized;
+        setSaveStatus('saved');
+      } catch (err) {
+        setSaveStatus('error');
+        throw err;
+      } finally {
+        inflightRef.current = null;
+      }
+    })();
+    inflightRef.current = p;
+    await p;
+  }, [enabled, documentId]);
+
   const flush = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     if (lastSavedRef.current === JSON.stringify(latestContentRef.current ?? {})) return;
@@ -98,5 +133,5 @@ export function useAutosave({ documentId, content, debounceMs = 5000, enabled, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { saveStatus, forceManualSave, flush };
+  return { saveStatus, forceManualSave, saveExplicit, flush };
 }

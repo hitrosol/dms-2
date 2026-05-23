@@ -63,7 +63,7 @@ export function DocumentEditor() {
     }
   }, [docQuery.data]);
 
-  const { saveStatus, forceManualSave } = useAutosave({
+  const { saveStatus, forceManualSave, saveExplicit } = useAutosave({
     documentId,
     content,
     debounceMs: 5000,
@@ -198,6 +198,7 @@ export function DocumentEditor() {
           content={content as object}
           onChange={(json) => setContent(json)}
           editable={editable}
+          onAfterImageInsert={(json) => saveExplicit(json)}
         />
       </Card>
 
@@ -220,3 +221,4 @@ export function DocumentEditor() {
     </PageContainer>
   );
 }
+

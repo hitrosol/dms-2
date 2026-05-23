@@ -5,8 +5,9 @@ import tippy, { type Instance as TippyInstance } from 'tippy.js';
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
-  Quote, Code, Minus, Table as TableIcon, type LucideIcon,
+  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, type LucideIcon,
 } from 'lucide-react';
+import { pickImageFile, uploadAndInsert } from './imageUpload';
 
 interface SlashItem {
   title: string;
@@ -26,6 +27,10 @@ const items: SlashItem[] = [
   { title: 'Code block',    keywords: ['code', 'pre'],  icon: Code,        command: (e) => e.chain().focus().toggleCodeBlock().run() },
   { title: 'Divider',       keywords: ['hr', 'rule'],   icon: Minus,       command: (e) => e.chain().focus().setHorizontalRule().run() },
   { title: 'Table 3×3', keywords: ['table'],       icon: TableIcon,   command: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { title: 'Image',         keywords: ['img', 'gambar', 'upload'], icon: ImageIcon, command: async (e) => {
+    const file = await pickImageFile();
+    if (file) await uploadAndInsert(e, file);
+  } },
 ];
 
 interface SlashListRef {

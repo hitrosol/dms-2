@@ -1,6 +1,7 @@
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import TaskList from '@tiptap/extension-task-list';
+import { ResizableImage } from './ImageResizable';
 import TaskItem from '@tiptap/extension-task-item';
 import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
@@ -17,6 +18,11 @@ export const editorExtensions = [
     openOnClick: false,
     autolink: true,
     HTMLAttributes: { rel: 'noopener noreferrer' },
+  }),
+  ResizableImage.configure({
+    inline: false,
+    allowBase64: false,
+    HTMLAttributes: { class: 'rounded-md max-w-full h-auto' },
   }),
   TaskList,
   TaskItem.configure({ nested: true }),
