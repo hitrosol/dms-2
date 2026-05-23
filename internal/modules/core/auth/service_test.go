@@ -26,6 +26,12 @@ func (f *fakeUserRepo) GetByUsername(_ context.Context, _ string) (*user.User, e
 	}
 	return f.user, nil
 }
+func (f *fakeUserRepo) Get(_ context.Context, _ int64) (*user.User, error) {
+	if f.user == nil {
+		return nil, user.ErrNotFound
+	}
+	return f.user, nil
+}
 func (f *fakeUserRepo) RecordLoginSuccess(_ context.Context, _ int64) error { return nil }
 func (f *fakeUserRepo) RecordLoginFailure(_ context.Context, _ int64, _ int, _ int) error {
 	f.failed++
