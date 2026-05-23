@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
 } from '@/ui/dropdown-menu';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { RevisionDrawer } from './RevisionDrawer';
 import { EditorChrome } from './editor/EditorChrome';
 import { SaveStatusPill } from './editor/SaveStatusPill';
 import { useAutosave } from './hooks/useAutosave';
@@ -51,6 +52,7 @@ export function DocumentEditor() {
   const [content, setContent] = useState<unknown>({});
   const [titleDirty, setTitleDirty] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
+  const [revisionOpen, setRevisionOpen] = useState(false);
 
   // Seed local state when doc loads.
   useEffect(() => {
@@ -157,8 +159,8 @@ export function DocumentEditor() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem disabled>
-                <History className="w-4 h-4 mr-2" /> Revisi (segera)
+              <DropdownMenuItem onClick={() => setRevisionOpen(true)}>
+                <History className="w-4 h-4 mr-2" /> Riwayat Revisi
               </DropdownMenuItem>
               {allowDelete && (
                 <>
@@ -208,6 +210,12 @@ export function DocumentEditor() {
         confirmLabel="Hapus"
         loading={deleteMut.isPending}
         onConfirm={() => deleteMut.mutate()}
+      />
+
+      <RevisionDrawer
+        documentId={documentId}
+        open={revisionOpen}
+        onOpenChange={setRevisionOpen}
       />
     </PageContainer>
   );
