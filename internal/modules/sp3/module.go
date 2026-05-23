@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"dms-2/internal/modules/core/auth"
+	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/team"
 	"dms-2/internal/modules/sp3/workspace"
 	"dms-2/internal/platform/modulekit"
@@ -25,12 +26,13 @@ type Module struct {
 
 	wsSvc   *workspace.Service
 	teamSvc *team.Service
+	docSvc  *document.Service
 }
 
 func New() *Module { return &Module{} }
 
 func (m *Module) Name() string        { return "sp3" }
-func (m *Module) Version() string     { return "0.1.0" }
+func (m *Module) Version() string     { return "0.2.0" }
 func (m *Module) DependsOn() []string { return []string{"core"} }
 
 func (m *Module) Migrations() fs.FS {
@@ -51,20 +53,30 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	teamRepo := team.NewRepository(deps.DB)
 	m.teamSvc = team.NewService(teamRepo)
 
+	docRepo := document.NewRepository(deps.DB)
+	m.docSvc = document.NewService(docRepo, m.wsSvc)
+
 	return nil
 }
 
 func (m *Module) MountRoutes(r chi.Router) {
 	wsHandler := workspace.NewHandler(m.wsSvc)
 	teamHandler := team.NewHandler(m.teamSvc)
+	docHandler := document.NewHandler(m.docSvc)
 
 	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),
-	// so this handler is invoked with `r` already scoped under /sp3. Do NOT add
-	// another /sp3 here or routes end up at /api/v1/sp3/sp3/workspace (404).
+	// so this handler is invoked with `r` already scoped under /sp3.
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
 		wsHandler.Mount(r)
 		teamHandler.Mount(r)
+
+		// Document routes:
+		//   POST/GET /sp3/workspace/{id}/document     — workspace-scoped
+		//   GET/PATCH/DELETE /sp3/document/{id}       — by id
+		//   GET /sp3/document/{id}/revision[/{rid}]   — history
+		r.Route("/workspace/{id}", docHandler.MountWorkspaceScoped)
+		r.Route("/document/{id}", docHandler.MountDocumentRoutes)
 	})
 }
 
