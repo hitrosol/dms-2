@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
 
@@ -41,16 +42,25 @@ type RoleResolver interface {
 	WorkspaceExists(ctx context.Context, workspaceID int64) (bool, error)
 }
 
+// Materializer converts Yjs state binary into TipTap JSON. The HTTPYjsCodec
+// (in yjs_codec.go, Task 13) calls the Hocuspocus /internal/materialize
+// endpoint to do this; tests can supply a fake.
+type Materializer interface {
+	MaterializeToTipTapJSON(ctx context.Context, docID int64, yjsState []byte) (json.RawMessage, error)
+}
+
 type Service struct {
 	repo     *Repository
 	roles    RoleResolver
+	codec    Materializer
 	validate *validator.Validate
 }
 
-func NewService(repo *Repository, roles RoleResolver) *Service {
+func NewService(repo *Repository, roles RoleResolver, codec Materializer) *Service {
 	return &Service{
 		repo:     repo,
 		roles:    roles,
+		codec:    codec,
 		validate: validator.New(validator.WithRequiredStructEnabled()),
 	}
 }
@@ -129,28 +139,15 @@ func (s *Service) Update(ctx context.Context, docID, userID int64, in UpdateInpu
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
 	doc, err := s.repo.Get(ctx, docID)
-	if err != nil {
-		return nil, err
-	}
+	if err != nil { return nil, err }
 	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
 		return nil, err
 	}
-
 	if in.Title != nil {
 		if err := s.repo.UpdateTitle(ctx, docID, *in.Title); err != nil {
 			return nil, err
 		}
 	}
-	if in.Content != nil {
-		saveType := "autosave"
-		if in.SaveType != nil {
-			saveType = *in.SaveType
-		}
-		if err := s.repo.UpdateContent(ctx, docID, *in.Content, userID, saveType); err != nil {
-			return nil, err
-		}
-	}
-	// Return refreshed document.
 	return s.repo.Get(ctx, docID)
 }
 
@@ -169,35 +166,6 @@ func (s *Service) Delete(ctx context.Context, docID, userID int64) error {
 		return ErrForbidden
 	}
 	return s.repo.Archive(ctx, docID)
-}
-
-func (s *Service) ListRevisions(ctx context.Context, docID, userID int64, limit int) ([]RevisionSummary, error) {
-	doc, err := s.repo.Get(ctx, docID)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
-		return nil, err
-	}
-	return s.repo.ListRevisions(ctx, docID, limit)
-}
-
-func (s *Service) GetRevision(ctx context.Context, revisionID, userID int64) (*Revision, error) {
-	rv, err := s.repo.GetRevision(ctx, revisionID)
-	if err != nil {
-		return nil, err
-	}
-	// Need the parent document's workspace for permission gate.
-	doc, err := s.repo.Get(ctx, rv.DocumentID)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
-		return nil, err
-	}
-	// Discard json.RawMessage unused var — kept here only because pulled the doc:
-	_ = json.RawMessage(nil)
-	return rv, nil
 }
 
 // CollabVerification is the data returned to Hocuspocus after a session +
@@ -271,4 +239,117 @@ func pickColor(userID int64) string {
 	}
 	if userID < 0 { userID = -userID }
 	return palette[int(userID)%len(palette)]
+}
+
+// GetForLoad returns metadata + the Yjs state needed to bootstrap the editor.
+func (s *Service) GetForLoad(ctx context.Context, docID, userID int64) (*DocumentLoad, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	state, _, err := s.repo.LoadStateWithReplay(ctx, docID)
+	if err != nil { return nil, err }
+	return &DocumentLoad{Document: doc, YjsState: state}, nil
+}
+
+func (s *Service) CreateSnapshot(ctx context.Context, docID, userID int64, in CreateSnapshotInput) (*Snapshot, error) {
+	if in.Kind == "" { in.Kind = "manual" }
+	if err := s.validate.Struct(&in); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
+		return nil, err
+	}
+	state, lastUpdateID, err := s.repo.LoadStateWithReplay(ctx, docID)
+	if err != nil { return nil, err }
+
+	contentJSON, err := s.codec.MaterializeToTipTapJSON(ctx, docID, state)
+	if err != nil { return nil, fmt.Errorf("materialize: %w", err) }
+
+	return s.repo.CreateSnapshot(ctx, SnapshotInput{
+		DocumentID: docID, TakenBy: userID, Kind: in.Kind, Label: in.Label,
+		WorkflowStatus: doc.Status, YjsState: state, ContentJSON: contentJSON,
+		LastUpdateID: lastUpdateID,
+	})
+}
+
+func (s *Service) ListSnapshots(ctx context.Context, docID, userID int64, limit int) ([]SnapshotSummary, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	return s.repo.ListSnapshots(ctx, docID, limit)
+}
+
+func (s *Service) GetSnapshot(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {
+	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil { return nil, err }
+	doc, err := s.repo.Get(ctx, sn.DocumentID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	return sn, nil
+}
+
+// RestoreFromSnapshot creates a NEW snapshot capturing the restored state.
+// It does NOT rewrite history — the op log preserves every edit before
+// the restore. The frontend re-loads the document, and Hocuspocus applies
+// the restored state as a fresh Yjs update authored by the restoring user.
+func (s *Service) RestoreFromSnapshot(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {
+	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil { return nil, err }
+	doc, err := s.repo.Get(ctx, sn.DocumentID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
+		return nil, err
+	}
+	label := "Restore dari snapshot #" + strconv.FormatInt(sn.ID, 10)
+	return s.repo.CreateSnapshot(ctx, SnapshotInput{
+		DocumentID:     doc.ID,
+		TakenBy:        userID,
+		Kind:           "manual",
+		Label:          &label,
+		WorkflowStatus: doc.Status,
+		YjsState:       sn.YjsState,
+		ContentJSON:    sn.ContentJSON,
+		LastUpdateID:   nil,
+	})
+}
+
+func (s *Service) GetPublished(ctx context.Context, docID, userID int64) (*Snapshot, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
+	if err != nil { return nil, err }
+	if len(rr.Roles) == 0 { return nil, ErrForbidden }
+	return s.repo.GetLatestPublishedSnapshot(ctx, docID)
+}
+
+func (s *Service) ListPublished(ctx context.Context, docID, userID int64) ([]SnapshotSummary, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
+	if err != nil { return nil, err }
+	if len(rr.Roles) == 0 { return nil, ErrForbidden }
+	return s.repo.ListPublishedSnapshots(ctx, docID)
+}
+
+func (s *Service) GetPublishedByID(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {
+	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil { return nil, err }
+	if sn.WorkflowStatus != "approved" {
+		// Hide non-approved snapshots as 404 for the published path
+		return nil, ErrNotFound
+	}
+	doc, err := s.repo.Get(ctx, sn.DocumentID)
+	if err != nil { return nil, err }
+	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
+	if err != nil { return nil, err }
+	if len(rr.Roles) == 0 { return nil, ErrForbidden }
+	return sn, nil
 }
