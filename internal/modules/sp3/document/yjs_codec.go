@@ -1,0 +1,82 @@
+package document
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"time"
+)
+
+// HTTPYjsCodec materializes Yjs state by calling the Hocuspocus sidecar's
+// internal /materialize endpoint. Hocuspocus already has Yjs in-process,
+// so the simplest path is a synchronous HTTP call rather than running a
+// Yjs WASM runtime inside Go.
+//
+// Endpoint contract:
+//   POST <baseURL>/internal/materialize
+//   Headers: X-Internal-Token: <COLLAB_INTERNAL_TOKEN>
+//   Body:    { "doc_id": <int64>, "yjs_state": "<base64>" }
+//   Returns: 200 OK with { "content_json": <tiptap JSON> }
+type HTTPYjsCodec struct {
+	BaseURL string
+	Token   string
+	Client  *http.Client
+}
+
+// NewHTTPYjsCodec wires defaults from env. COLLAB_MATERIALIZE_URL overrides
+// the base URL (use this when Hocuspocus runs on a non-default port or host).
+// COLLAB_INTERNAL_TOKEN is the shared secret.
+func NewHTTPYjsCodec() *HTTPYjsCodec {
+	base := os.Getenv("COLLAB_MATERIALIZE_URL")
+	if base == "" {
+		base = "http://localhost:1235"
+	}
+	return &HTTPYjsCodec{
+		BaseURL: base,
+		Token:   os.Getenv("COLLAB_INTERNAL_TOKEN"),
+		Client:  &http.Client{Timeout: 5 * time.Second},
+	}
+}
+
+type materializeRequest struct {
+	DocID    int64  `json:"doc_id"`
+	YjsState []byte `json:"yjs_state"` // marshals as base64 by Go default for []byte
+}
+
+type materializeResponse struct {
+	ContentJSON json.RawMessage `json:"content_json"`
+}
+
+func (c *HTTPYjsCodec) MaterializeToTipTapJSON(ctx context.Context, docID int64, yjsState []byte) (json.RawMessage, error) {
+	payload, err := json.Marshal(materializeRequest{DocID: docID, YjsState: yjsState})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/materialize", bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Internal-Token", c.Token)
+
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("collab materialize: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("collab materialize status %d: %s", resp.StatusCode, body)
+	}
+	var out materializeResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode materialize: %w", err)
+	}
+	return out.ContentJSON, nil
+}
