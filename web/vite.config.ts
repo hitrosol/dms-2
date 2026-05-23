@@ -13,6 +13,12 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:8080',
+      '/collab': {
+        target: 'ws://localhost:1234',
+        ws: true,
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/collab/, ''),
+      },
     },
   },
   build: { outDir: 'dist' },
