@@ -1,0 +1,100 @@
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { FileText, Plus } from 'lucide-react';
+import { fetchDocumentsInWorkspace } from '@/api/sp3-document';
+import { Card } from '@/ui/card';
+import { Badge } from '@/ui/badge';
+import { Button } from '@/ui/button';
+import { Skeleton } from '@/ui/skeleton';
+import { EmptyState } from '@/components/EmptyState';
+import { CreateDocumentDialog } from './CreateDocumentDialog';
+
+interface Props {
+  workspaceId: number;
+  canCreate: boolean;
+}
+
+const TYPE_LABEL: Record<string, string> = {
+  kebijakan: 'Kebijakan',
+  sop: 'SOP',
+  juknis: 'Juknis',
+};
+
+function timeAgo(iso: string): string {
+  const t = new Date(iso).getTime();
+  const diffMin = Math.floor((Date.now() - t) / 60000);
+  if (diffMin < 1) return 'baru saja';
+  if (diffMin < 60) return `${diffMin} menit lalu`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return `${diffH} jam lalu`;
+  const diffD = Math.floor(diffH / 24);
+  if (diffD < 30) return `${diffD} hari lalu`;
+  return new Date(iso).toLocaleDateString('id-ID');
+}
+
+export function DocumentList({ workspaceId, canCreate }: Props) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['sp3-documents', workspaceId],
+    queryFn: () => fetchDocumentsInWorkspace(workspaceId),
+    enabled: !Number.isNaN(workspaceId) && workspaceId > 0,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (error) {
+    return <p className="text-sm text-destructive">Gagal memuat dokumen.</p>;
+  }
+
+  const docs = data ?? [];
+
+  if (docs.length === 0) {
+    return (
+      <Card className="p-0">
+        <EmptyState
+          icon={FileText}
+          title="Belum ada dokumen"
+          description={canCreate
+            ? 'Buat dokumen pertama untuk mulai mengelola panduan.'
+            : 'Belum ada dokumen di workspace ini.'}
+          cta={canCreate ? (
+            <CreateDocumentDialog
+              workspaceId={workspaceId}
+              trigger={
+                <Button>
+                  <Plus className="w-4 h-4 mr-2" /> Dokumen Baru
+                </Button>
+              }
+            />
+          ) : undefined}
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {docs.map((d) => (
+        <Link key={d.id} to={`/sp3/workspaces/${workspaceId}/doc/${d.id}`} className="block">
+          <Card className="p-4 h-full hover:border-primary hover:shadow-sm-soft transition-colors">
+            <div className="flex items-center gap-2 mb-2">
+              <Badge variant="outline" className="text-xs">{TYPE_LABEL[d.type] ?? d.type}</Badge>
+              <span className="text-xs text-muted-foreground font-mono">
+                {d.document_number ?? 'Draft'}
+              </span>
+            </div>
+            <h3 className="font-medium text-foreground line-clamp-2 mb-2">{d.title}</h3>
+            <p className="text-xs text-muted-foreground">Diperbarui {timeAgo(d.updated_at)}</p>
+          </Card>
+        </Link>
+      ))}
+    </div>
+  );
+}

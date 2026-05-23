@@ -1,16 +1,20 @@
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Settings as SettingsIcon } from 'lucide-react';
+import { Plus, Settings as SettingsIcon } from 'lucide-react';
 import { fetchWorkspace } from '@/api/sp3-workspace';
 import { PageContainer } from '@/components/PageContainer';
-import { Card } from '@/ui/card';
 import { Button } from '@/ui/button';
 import { Skeleton } from '@/ui/skeleton';
-import { EmptyState } from '@/components/EmptyState';
+import { useAuth } from '@/app/auth/AuthContext';
+import { useResolvedRoles, canWrite } from '@/modules/sp3/documents/hooks/useResolvedRoles';
+import { CreateDocumentDialog } from '@/modules/sp3/documents/CreateDocumentDialog';
+import { DocumentList } from '@/modules/sp3/documents/DocumentList';
 
 export function Home() {
   const { id } = useParams<{ id: string }>();
   const wsId = Number(id);
+  const { user } = useAuth();
+  const rolesQuery = useResolvedRoles(wsId, user?.id);
 
   const { data: ws, isLoading, error } = useQuery({
     queryKey: ['sp3-workspace', wsId],
@@ -34,6 +38,8 @@ export function Home() {
     );
   }
 
+  const userCanWrite = canWrite(rolesQuery.data?.roles);
+
   return (
     <PageContainer>
       <div className="flex items-start justify-between gap-4">
@@ -49,20 +55,26 @@ export function Home() {
             )}
           </div>
         </div>
-        <Button asChild variant="outline">
-          <Link to={`/sp3/workspaces/${ws.id}/settings`}>
-            <SettingsIcon className="w-4 h-4 mr-2" /> Settings
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          {userCanWrite && (
+            <CreateDocumentDialog
+              workspaceId={ws.id}
+              trigger={
+                <Button>
+                  <Plus className="w-4 h-4 mr-2" /> Dokumen Baru
+                </Button>
+              }
+            />
+          )}
+          <Button asChild variant="outline">
+            <Link to={`/sp3/workspaces/${ws.id}/settings`}>
+              <SettingsIcon className="w-4 h-4 mr-2" /> Settings
+            </Link>
+          </Button>
+        </div>
       </div>
 
-      <Card className="p-0">
-        <EmptyState
-          icon={FileText}
-          title="Belum ada dokumen"
-          description="Dokumen akan muncul di sini setelah modul document selesai dibangun (Plan 2)."
-        />
-      </Card>
+      <DocumentList workspaceId={ws.id} canCreate={userCanWrite} />
     </PageContainer>
   );
 }

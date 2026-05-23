@@ -146,3 +146,9 @@ func (s *Service) ResolveUserRoles(ctx context.Context, workspaceID, userID int6
 		Roles:       roles,
 	}, nil
 }
+
+// WorkspaceExists exposes the repository's existence check for cross-module
+// callers (used by document.Service to distinguish 404-workspace from 403).
+func (s *Service) WorkspaceExists(ctx context.Context, id int64) (bool, error) {
+	return s.repo.WorkspaceExists(ctx, id)
+}

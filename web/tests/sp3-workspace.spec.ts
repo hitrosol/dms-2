@@ -69,40 +69,68 @@ test('sp3 workspace create + team + auto admin_sp3 role assignment', async ({ pa
 });
 
 /**
- * Robust admin login: try both candidate passwords, rotate if must-change.
+ * SP3 document flow: create → edit → manual save → revision history.
+ * Builds on the workspace creation flow (admin auto-gets admin_sp3 role).
+ */
+test('sp3 document create + edit + autosave + revision', async ({ page }) => {
+  const wsName = `Doc QA Workspace ${Date.now()}`;
+  const docTitle = `SOP ${Date.now()}`;
+
+  await loginAsAdmin(page);
+
+  // Create workspace via UI
+  await page.goto('/sp3');
+  await page.getByRole('link', { name: /Workspace baru/ }).click();
+  await page.fill('input[placeholder="HRD Pusat"]', wsName);
+  await page.click('button[type="submit"]:has-text("Simpan")');
+  await expect(page).toHaveURL(/\/sp3\/workspaces\/\d+$/);
+
+  // Click "Dokumen Baru" — open dialog
+  await page.getByRole('button', { name: /Dokumen Baru/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Dokumen Baru' })).toBeVisible();
+
+  // Default type SOP, fill title, submit
+  await page.fill('input[placeholder*="SOP Penerimaan"]', docTitle);
+  await page.getByRole('button', { name: 'Buat' }).click();
+
+  // Redirected to editor route
+  await expect(page).toHaveURL(/\/sp3\/workspaces\/\d+\/doc\/\d+$/);
+
+  // Title input shows the new title
+  await expect(page.locator(`input[value="${docTitle}"]`)).toBeVisible();
+
+  // Type into ProseMirror editor
+  const editor = page.locator('.ProseMirror').first();
+  await editor.click();
+  await editor.type('Halo, ini SOP baru.');
+
+  // Click manual Simpan button (the one with the Save icon inside the editor toolbar)
+  await page.getByRole('button', { name: /^Simpan$/ }).first().click();
+
+  // "Tersimpan" pill should appear
+  await expect(page.getByText('Tersimpan').first()).toBeVisible({ timeout: 10_000 });
+
+  // Open ⋯ menu → Riwayat Revisi
+  await page.getByRole('button', { name: 'Opsi dokumen' }).click();
+  await page.getByText('Riwayat Revisi').click();
+  await expect(page.getByRole('heading', { name: 'Riwayat Revisi' })).toBeVisible();
+  // At least one revision visible (the manual save)
+  await expect(page.getByText('Manual').first()).toBeVisible();
+});
+
+/**
+ * Login as the dedicated E2E user (seeded via `go run ./cmd/seed-e2e`).
+ * Stable credentials, must_change_password=false — no rotation needed.
  */
 async function loginAsAdmin(page: Page) {
-  const candidates = ['changeme123', 'newpass123'];
-  let loggedIn = false;
-  let mustChange = false;
-  for (const pwd of candidates) {
-    const res = await page.request.post('/api/v1/auth/login', {
-      data: { username: 'admin', password: pwd },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false,
-    });
-    if (res.ok()) {
-      const body = await res.json();
-      const data = body.data ?? body;
-      mustChange = !!data.must_change_password;
-      loggedIn = true;
-      break;
-    }
-  }
-  if (!loggedIn) throw new Error('admin login failed with all candidate passwords');
-
-  if (mustChange) {
-    const rot = await page.request.post('/api/v1/auth/change-password', {
-      data: { current: 'changeme123', new: 'newpass123' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false,
-    });
-    if (!rot.ok()) throw new Error(`change-password failed: ${rot.status()}`);
-    const res = await page.request.post('/api/v1/auth/login', {
-      data: { username: 'admin', password: 'newpass123' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false,
-    });
-    if (!res.ok()) throw new Error('post-rotation login failed');
+  const res = await page.request.post('/api/v1/auth/login', {
+    data: { username: 'e2e_admin', password: 'e2epass123' },
+    headers: { 'Content-Type': 'application/json' },
+    failOnStatusCode: false,
+  });
+  if (!res.ok()) {
+    throw new Error(
+      `e2e_admin login failed (${res.status()}). Run: go run ./cmd/seed-e2e`,
+    );
   }
 }

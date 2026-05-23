@@ -1,0 +1,189 @@
+package document
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrNotFound = errors.New("document: not found")
+)
+
+type Repository struct {
+	db *pgxpool.Pool
+}
+
+func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
+
+// Create inserts a new draft document. Caller must already validate the
+// workspace exists + caller is a member with drafter role.
+func (r *Repository) Create(ctx context.Context, workspaceID int64, in CreateInput) (*Document, error) {
+	var doc Document
+	err := r.db.QueryRow(ctx, `
+		INSERT INTO sp3_document (workspace_id, title, type)
+		VALUES ($1, $2, $3)
+		RETURNING id, workspace_id, title, type::text, document_number, status::text,
+		          working_content_json, created_at, created_by, updated_at, updated_by`,
+		workspaceID, in.Title, in.Type,
+	).Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
+		&doc.DocumentNumber, &doc.Status, &doc.WorkingContentJSON,
+		&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy)
+	if err != nil {
+		return nil, fmt.Errorf("create document: %w", err)
+	}
+	return &doc, nil
+}
+
+func (r *Repository) Get(ctx context.Context, id int64) (*Document, error) {
+	var doc Document
+	err := r.db.QueryRow(ctx, `
+		SELECT id, workspace_id, title, type::text, document_number, status::text,
+		       working_content_json, created_at, created_by, updated_at, updated_by
+		  FROM sp3_document WHERE id = $1`, id,
+	).Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
+		&doc.DocumentNumber, &doc.Status, &doc.WorkingContentJSON,
+		&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get document: %w", err)
+	}
+	return &doc, nil
+}
+
+// ListForWorkspace returns non-archived documents for the workspace,
+// ordered by updated_at DESC.
+func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([]*Document, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, workspace_id, title, type::text, document_number, status::text,
+		       working_content_json, created_at, created_by, updated_at, updated_by
+		  FROM sp3_document
+		 WHERE workspace_id = $1 AND status != 'archived'
+		 ORDER BY updated_at DESC`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list documents: %w", err)
+	}
+	defer rows.Close()
+	out := []*Document{}
+	for rows.Next() {
+		var doc Document
+		if err := rows.Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
+			&doc.DocumentNumber, &doc.Status, &doc.WorkingContentJSON,
+			&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy); err != nil {
+			return nil, err
+		}
+		out = append(out, &doc)
+	}
+	return out, rows.Err()
+}
+
+// UpdateTitle patches only the title. Does NOT create a revision row.
+func (r *Repository) UpdateTitle(ctx context.Context, id int64, title string) error {
+	tag, err := r.db.Exec(ctx,
+		"UPDATE sp3_document SET title = $2 WHERE id = $1", id, title)
+	if err != nil {
+		return fmt.Errorf("update title: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateContent patches working_content_json AND inserts a revision row in
+// the same transaction. saveType must be 'autosave' or 'manual'.
+func (r *Repository) UpdateContent(ctx context.Context, id int64, content json.RawMessage, savedBy int64, saveType string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var status string
+	err = tx.QueryRow(ctx,
+		"UPDATE sp3_document SET working_content_json = $2 WHERE id = $1 RETURNING status::text",
+		id, content,
+	).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("update content: %w", err)
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO sp3_document_revision
+			(document_id, saved_by, save_type, content_json, workflow_status)
+		VALUES ($1, $2, $3, $4, $5)`,
+		id, savedBy, saveType, content, status,
+	)
+	if err != nil {
+		return fmt.Errorf("insert revision: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// Archive sets status='archived'. Returns ErrNotFound if document doesn't exist.
+func (r *Repository) Archive(ctx context.Context, id int64) error {
+	tag, err := r.db.Exec(ctx,
+		"UPDATE sp3_document SET status = 'archived' WHERE id = $1", id)
+	if err != nil {
+		return fmt.Errorf("archive: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListRevisions returns revision summaries (no content) for a document,
+// most-recent first, limited to `limit` rows.
+func (r *Repository) ListRevisions(ctx context.Context, documentID int64, limit int) ([]RevisionSummary, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, document_id, saved_by, saved_at, save_type::text, workflow_status::text
+		  FROM sp3_document_revision
+		 WHERE document_id = $1
+		 ORDER BY saved_at DESC
+		 LIMIT $2`, documentID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list revisions: %w", err)
+	}
+	defer rows.Close()
+	out := []RevisionSummary{}
+	for rows.Next() {
+		var rv RevisionSummary
+		if err := rows.Scan(&rv.ID, &rv.DocumentID, &rv.SavedBy,
+			&rv.SavedAt, &rv.SaveType, &rv.WorkflowStatus); err != nil {
+			return nil, err
+		}
+		out = append(out, rv)
+	}
+	return out, rows.Err()
+}
+
+func (r *Repository) GetRevision(ctx context.Context, revisionID int64) (*Revision, error) {
+	var rv Revision
+	err := r.db.QueryRow(ctx, `
+		SELECT id, document_id, saved_by, saved_at, save_type::text,
+		       workflow_status::text, content_json
+		  FROM sp3_document_revision WHERE id = $1`, revisionID,
+	).Scan(&rv.ID, &rv.DocumentID, &rv.SavedBy, &rv.SavedAt,
+		&rv.SaveType, &rv.WorkflowStatus, &rv.ContentJSON)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get revision: %w", err)
+	}
+	return &rv, nil
+}

@@ -96,42 +96,18 @@ test("partner detail + role tab", async ({ page }) => {
 });
 
 /**
- * Robust admin login mirroring sp3-workspace.spec.ts. Uses page.request to:
- *   1. try changeme123 (fresh seed) and newpass123 (already rotated)
- *   2. rotate via API if the server reports must_change_password
+ * Login as the dedicated E2E user (seeded via `go run ./cmd/seed-e2e`).
+ * Stable credentials, must_change_password=false — no rotation needed.
  */
 async function loginAsAdmin(page: Page) {
-  const candidates = ["changeme123", "newpass123"];
-  let loggedIn = false;
-  let mustChange = false;
-  for (const pwd of candidates) {
-    const res = await page.request.post("/api/v1/auth/login", {
-      data: { username: "admin", password: pwd },
-      headers: { "Content-Type": "application/json" },
-      failOnStatusCode: false,
-    });
-    if (res.ok()) {
-      const body = await res.json();
-      const data = body.data ?? body;
-      mustChange = !!data.must_change_password;
-      loggedIn = true;
-      break;
-    }
-  }
-  if (!loggedIn) throw new Error("admin login failed with all candidate passwords");
-
-  if (mustChange) {
-    const rot = await page.request.post("/api/v1/auth/change-password", {
-      data: { current: "changeme123", new: "newpass123" },
-      headers: { "Content-Type": "application/json" },
-      failOnStatusCode: false,
-    });
-    if (!rot.ok()) throw new Error(`change-password failed: ${rot.status()}`);
-    const res = await page.request.post("/api/v1/auth/login", {
-      data: { username: "admin", password: "newpass123" },
-      headers: { "Content-Type": "application/json" },
-      failOnStatusCode: false,
-    });
-    if (!res.ok()) throw new Error("post-rotation login failed");
+  const res = await page.request.post("/api/v1/auth/login", {
+    data: { username: "e2e_admin", password: "e2epass123" },
+    headers: { "Content-Type": "application/json" },
+    failOnStatusCode: false,
+  });
+  if (!res.ok()) {
+    throw new Error(
+      `e2e_admin login failed (${res.status()}). Run: go run ./cmd/seed-e2e`,
+    );
   }
 }
