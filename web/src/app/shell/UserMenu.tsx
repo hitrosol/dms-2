@@ -12,7 +12,7 @@ export function UserMenu() {
   const { user, menus, logout } = useAuth();
   const nav = useNavigate();
   const loc = useLocation();
-  const isAdmin = menus.some((m) => m.code === 'core' && m.is_app);
+  const isAdmin = menus.some((m) => m.code === 'core.admin' && m.is_app);
   const inAdminMode = loc.pathname.startsWith('/admin');
 
   const initials = (user?.username ?? '?').slice(0, 2).toUpperCase();
