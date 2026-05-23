@@ -66,6 +66,8 @@ export function DocumentEditor() {
     content,
     debounceMs: 5000,
     enabled: editable,
+    onError: (err) =>
+      toast.error('Gagal autosave: ' + (err instanceof ApiError ? err.body.message : 'error tidak diketahui')),
   });
 
   // Persist title on blur if changed.
@@ -136,13 +138,21 @@ export function DocumentEditor() {
         <div className="flex items-center gap-2">
           <SaveStatusPill status={saveStatus} />
           {editable && (
-            <Button size="sm" variant="outline" onClick={() => void forceManualSave()}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                forceManualSave().catch((err) =>
+                  toast.error('Gagal menyimpan: ' + (err instanceof ApiError ? err.body.message : 'error')),
+                )
+              }
+            >
               <Save className="w-3.5 h-3.5 mr-1.5" /> Simpan
             </Button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost">
+              <Button size="icon" variant="ghost" aria-label="Opsi dokumen">
                 <MoreHorizontal className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -178,6 +188,7 @@ export function DocumentEditor() {
           onChange={(e) => { setTitle(e.target.value); setTitleDirty(true); }}
           onBlur={() => { if (titleDirty && title.trim()) titleMut.mutate(title); }}
           disabled={!editable}
+          aria-label="Judul dokumen"
           className="text-2xl font-semibold border-0 px-0 focus-visible:ring-0 shadow-none mb-4"
           placeholder="Judul dokumen..."
         />

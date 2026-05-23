@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { updateDocument, beaconUpdate } from '@/api/sp3-document';
+import { updateDocument } from '@/api/sp3-document';
 import type { UpdateDocumentInput } from '../types';
 import type { SaveStatus } from '../editor/SaveStatusPill';
 
@@ -8,6 +8,7 @@ interface Args {
   content: unknown;
   debounceMs?: number;
   enabled: boolean;
+  onError?: (err: unknown) => void;
 }
 
 interface ReturnShape {
@@ -18,7 +19,7 @@ interface ReturnShape {
   flush: () => Promise<void>;
 }
 
-export function useAutosave({ documentId, content, debounceMs = 5000, enabled }: Args): ReturnShape {
+export function useAutosave({ documentId, content, debounceMs = 5000, enabled, onError }: Args): ReturnShape {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const latestContentRef = useRef<unknown>(content);
   const lastSavedRef = useRef<string>('');           // JSON-stringified last persisted content
@@ -69,12 +70,12 @@ export function useAutosave({ documentId, content, debounceMs = 5000, enabled }:
     setSaveStatus('idle');
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
-      void doSave('autosave');
+      doSave('autosave').catch((err) => onError?.(err));
     }, debounceMs);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [content, debounceMs, enabled, doSave]);
+  }, [content, debounceMs, enabled, doSave, onError]);
 
   const forceManualSave = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -86,18 +87,6 @@ export function useAutosave({ documentId, content, debounceMs = 5000, enabled }:
     if (lastSavedRef.current === JSON.stringify(latestContentRef.current ?? {})) return;
     await doSave('autosave');
   }, [doSave]);
-
-  // beforeunload — best-effort beacon (POST, server doesn't understand it
-  // as PATCH; this is a placeholder for a future beacon-save endpoint).
-  useEffect(() => {
-    if (!enabled || !documentId) return;
-    const handler = () => {
-      if (lastSavedRef.current === JSON.stringify(latestContentRef.current ?? {})) return;
-      beaconUpdate(documentId, { content: latestContentRef.current, save_type: 'autosave' });
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [enabled, documentId]);
 
   // Flush on unmount (covers route change without explicit blocker hook).
   useEffect(() => {
