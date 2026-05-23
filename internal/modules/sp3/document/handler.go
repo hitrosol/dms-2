@@ -25,12 +25,19 @@ func (h *Handler) MountWorkspaceScoped(r chi.Router) {
 }
 
 func (h *Handler) MountDocumentRoutes(r chi.Router) {
-	// Mounted INSIDE /document/{id} route group — see module.go.
 	r.Get("/", h.get)
+	r.Get("/load", h.load)
 	r.Patch("/", h.update)
 	r.Delete("/", h.del)
-	r.Get("/revision", h.listRevisions)
-	r.Get("/revision/{rid}", h.getRevision)
+
+	r.Post("/snapshot", h.createSnapshot)
+	r.Get("/snapshot", h.listSnapshots)
+	r.Get("/snapshot/{sid}", h.getSnapshot)
+	r.Post("/restore/{sid}", h.restoreSnapshot)
+
+	r.Get("/published", h.getPublished)
+	r.Get("/published/history", h.listPublished)
+	r.Get("/published/{sid}", h.getPublishedByID)
 }
 
 func writeOK(w http.ResponseWriter, status int, data any) {
@@ -160,41 +167,87 @@ func (h *Handler) del(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) listRevisions(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) load(w http.ResponseWriter, r *http.Request) {
 	id, err := idParam(r, "id")
-	if err != nil {
-		apierror.Write(w, r, apierror.BadRequest("invalid id"))
-		return
-	}
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
 	uid, ok := auth.UserIDFromContext(r.Context())
-	if !ok {
-		apierror.Write(w, r, apierror.Unauthenticated())
-		return
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	out, err := h.svc.ListRevisions(r.Context(), id, uid, limit)
-	if err != nil {
-		mapErr(w, r, err)
-		return
-	}
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.GetForLoad(r.Context(), id, uid)
+	if err != nil { mapErr(w, r, err); return }
 	writeOK(w, http.StatusOK, out)
 }
 
-func (h *Handler) getRevision(w http.ResponseWriter, r *http.Request) {
-	rid, err := idParam(r, "rid")
-	if err != nil {
-		apierror.Write(w, r, apierror.BadRequest("invalid revision id"))
-		return
-	}
+func (h *Handler) createSnapshot(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
 	uid, ok := auth.UserIDFromContext(r.Context())
-	if !ok {
-		apierror.Write(w, r, apierror.Unauthenticated())
-		return
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	var in CreateSnapshotInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid json")); return
 	}
-	rv, err := h.svc.GetRevision(r.Context(), rid, uid)
-	if err != nil {
-		mapErr(w, r, err)
-		return
-	}
-	writeOK(w, http.StatusOK, rv)
+	out, err := h.svc.CreateSnapshot(r.Context(), id, uid, in)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusCreated, out)
+}
+
+func (h *Handler) listSnapshots(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	out, err := h.svc.ListSnapshots(r.Context(), id, uid, limit)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) getSnapshot(w http.ResponseWriter, r *http.Request) {
+	sid, err := idParam(r, "sid")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid snapshot id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.GetSnapshot(r.Context(), sid, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) restoreSnapshot(w http.ResponseWriter, r *http.Request) {
+	sid, err := idParam(r, "sid")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid snapshot id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.RestoreFromSnapshot(r.Context(), sid, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusCreated, out)
+}
+
+func (h *Handler) getPublished(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.GetPublished(r.Context(), id, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) listPublished(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.ListPublished(r.Context(), id, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) getPublishedByID(w http.ResponseWriter, r *http.Request) {
+	sid, err := idParam(r, "sid")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid snapshot id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.GetPublishedByID(r.Context(), sid, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, out)
 }

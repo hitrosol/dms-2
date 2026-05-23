@@ -61,7 +61,8 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.teamSvc = team.NewService(teamRepo)
 
 	docRepo := document.NewRepository(deps.DB)
-	m.docSvc = document.NewService(docRepo, m.wsSvc)
+	docCodec := document.NewHTTPYjsCodec()
+	m.docSvc = document.NewService(docRepo, m.wsSvc, docCodec)
 
 	sessRepo := session.NewRepository(deps.DB)
 	userRepo := user.NewRepository(deps.DB)
