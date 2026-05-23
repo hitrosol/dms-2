@@ -1,49 +1,97 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useUsers } from './api';
+import { PageContainer } from '@/components/PageContainer';
+import { PageHeader } from '@/components/PageHeader';
+import { Card } from '@/ui/card';
+import { Button } from '@/ui/button';
+import { DataTable, type DataTableColumn } from '@/components/DataTable';
+import { StatusBadge } from '@/components/StatusBadge';
+import { Skeleton } from '@/ui/skeleton';
+import { EmptyState } from '@/components/EmptyState';
+import { UserPlus, Users as UsersIcon } from 'lucide-react';
+import type { User } from './api';
 
 export function UsersListPage() {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
   const { data, isLoading, error } = useUsers(page, 20);
 
-  if (isLoading) return <div>Loading…</div>;
-  if (error) return <div className="text-red-400">Error: {String(error)}</div>;
+  const filtered = useMemo(() => {
+    const items = data?.items ?? [];
+    if (!search.trim()) return items;
+    const q = search.toLowerCase();
+    return items.filter((u) => u.username.toLowerCase().includes(q));
+  }, [data, search]);
+
+  const columns: DataTableColumn<User>[] = [
+    { key: 'id', header: 'ID', cell: (u) => <span className="font-mono text-xs text-muted-foreground">#{u.id}</span>, className: 'w-16' },
+    { key: 'username', header: 'Username', cell: (u) => <span className="font-medium">{u.username}</span> },
+    { key: 'active', header: 'Status', cell: (u) => <StatusBadge status={u.active ? 'aktif' : 'nonaktif'} /> },
+    { key: 'mustChangePw', header: 'Wajib Ubah PW', cell: (u) => u.must_change_password ? 'Ya' : '—' },
+  ];
 
   return (
-    <div>
-      <h1 className="text-xl font-semibold mb-4">Users</h1>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-white/60 border-b border-white/10">
-            <th className="py-2">ID</th>
-            <th>Username</th>
-            <th>Active</th>
-            <th>Must Change PW</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data?.items.map((u) => (
-            <tr key={u.id} className="border-b border-white/5">
-              <td className="py-2">{u.id}</td>
-              <td>{u.username}</td>
-              <td>{u.active ? 'Yes' : 'No'}</td>
-              <td>{u.must_change_password ? 'Yes' : 'No'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="mt-4 flex gap-2 text-sm items-center">
-        <button
-          className="px-2 py-1 bg-slate-800 rounded disabled:opacity-50"
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-          disabled={page === 1}
-        >Prev</button>
-        <span>Page {page} / {data?.meta.total_pages ?? 1}</span>
-        <button
-          className="px-2 py-1 bg-slate-800 rounded disabled:opacity-50"
-          onClick={() => setPage((p) => p + 1)}
-          disabled={page >= (data?.meta.total_pages ?? 1)}
-        >Next</button>
-      </div>
-    </div>
+    <PageContainer>
+      <PageHeader
+        title="Users"
+        subtitle="Kelola user dan akses ke modul."
+        action={
+          <Button>
+            <UserPlus className="w-4 h-4 mr-2" /> User Baru
+          </Button>
+        }
+      />
+      <Card>
+        {isLoading ? (
+          <div className="p-6 space-y-3">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-6 text-destructive text-sm">
+            Gagal memuat: {String(error)}
+          </div>
+        ) : (data?.items ?? []).length === 0 ? (
+          <EmptyState
+            icon={UsersIcon}
+            title="Belum ada user"
+            description="Tambah user pertama untuk mulai memberi akses."
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            data={filtered}
+            rowKey={(u) => u.id}
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Cari username..."
+            footer={
+              <div className="flex justify-between items-center text-xs text-muted-foreground">
+                <span>
+                  Halaman {data?.meta.page} dari {data?.meta.total_pages ?? 1} · {data?.meta.total} user
+                </span>
+                <div className="flex gap-1">
+                  <Button
+                    variant="outline" size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    Prev
+                  </Button>
+                  <Button
+                    variant="outline" size="sm"
+                    onClick={() => setPage((p) => p + 1)}
+                    disabled={page >= (data?.meta.total_pages ?? 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            }
+          />
+        )}
+      </Card>
+    </PageContainer>
   );
 }
