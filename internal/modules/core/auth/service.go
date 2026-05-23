@@ -19,6 +19,7 @@ var (
 
 type UserRepoAPI interface {
 	GetByUsername(ctx context.Context, username string) (*user.User, error)
+	Get(ctx context.Context, id int64) (*user.User, error)
 	RecordLoginSuccess(ctx context.Context, id int64) error
 	RecordLoginFailure(ctx context.Context, id int64, maxAttempts, lockoutMin int) error
 }
@@ -29,7 +30,6 @@ type SessionRepoAPI interface {
 
 type UserRepoPasswordAPI interface {
 	UserRepoAPI
-	Get(ctx context.Context, id int64) (*user.User, error)
 	UpdatePasswordHash(ctx context.Context, id int64, hash string, mustChange bool) error
 }
 
@@ -108,6 +108,12 @@ func (s *Service) Login(ctx context.Context, username, password, ua string, ip n
 	_ = s.users.RecordLoginSuccess(ctx, u.ID)
 
 	return &LoginResult{UserID: u.ID, SessionID: sid, MustChangePassword: u.MustChangePassword}, nil
+}
+
+// GetUser fetches the user by ID via the shared repository. Used by the
+// /auth/me endpoint to populate frontend identity.
+func (s *Service) GetUser(ctx context.Context, id int64) (*user.User, error) {
+	return s.users.Get(ctx, id)
 }
 
 func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next string) error {

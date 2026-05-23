@@ -31,6 +31,7 @@ func (h *Handler) Mount(r chi.Router) {
 		r.Post("/login", h.login)
 		r.Post("/logout", h.logout)
 		r.Post("/change-password", h.changePassword)
+		r.Get("/me", h.me)
 	})
 }
 
@@ -139,4 +140,26 @@ func MaxAgeSeconds(d time.Duration) int {
 		return 0
 	}
 	return int(d / time.Second)
+}
+
+type meResponseData struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+}
+
+func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
+	uid, ok := UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	u, err := h.svc.GetUser(r.Context(), uid)
+	if err != nil {
+		apierror.Write(w, r, apierror.Internal(err))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"data": meResponseData{ID: u.ID, Username: u.Username},
+	})
 }

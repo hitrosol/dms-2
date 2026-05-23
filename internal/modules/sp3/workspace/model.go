@@ -15,6 +15,8 @@ type Workspace struct {
 	Description      *string         `json:"description,omitempty"`
 	NumberingPattern string          `json:"numbering_pattern"`
 	Settings         json.RawMessage `json:"settings"`
+	IsFavorite       bool            `json:"is_favorite"`
+	MemberCount      int             `json:"member_count"`
 	CreatedAt        time.Time       `json:"created_at"`
 	CreatedBy        *int64          `json:"created_by,omitempty"`
 	UpdatedAt        time.Time       `json:"updated_at"`

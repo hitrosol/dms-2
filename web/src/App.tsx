@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './app/auth/AuthContext';
 import { LoginPage } from './app/auth/LoginPage';
 import { ChangePasswordPage } from './app/auth/ChangePasswordPage';
+import { ProfilePage } from './app/profile/ProfilePage';
 import { Layout } from './app/shell/Layout';
 
 const AdminModule = lazy(() => import('./modules/core'));
@@ -18,13 +19,14 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/admin/users" replace />} />
+        <Route index element={<Navigate to="/sp3" replace />} />
         <Route path="/admin/*" element={
           <Suspense fallback={<div>Loading…</div>}><AdminModule /></Suspense>
         } />
         <Route path="/sp3/*" element={
           <Suspense fallback={<div>Loading…</div>}><Sp3Module /></Suspense>
         } />
+        <Route path="/profile" element={<ProfilePage />} />
       </Route>
     </Routes>
   );

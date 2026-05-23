@@ -12,8 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Sentinel errors returned by the repository. Handlers and services should
-// use errors.Is to detect these.
 var (
 	ErrNotFound  = errors.New("workspace: not found")
 	ErrSlugTaken = errors.New("workspace: slug already used")
@@ -46,18 +44,29 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Workspace, er
 		}
 		return nil, fmt.Errorf("create workspace: %w", err)
 	}
+	ws.IsFavorite = false
+	ws.MemberCount = 0
 	return &ws, nil
 }
 
-func (r *Repository) Get(ctx context.Context, id int64) (*Workspace, error) {
+// Get fetches a workspace and includes the current user's favorite flag
+// and the workspace's member count.
+// Pass userID=0 to skip the favorite lookup (always false).
+func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, error) {
 	var ws Workspace
 	err := r.db.QueryRow(ctx, `
-		SELECT id, name, slug, description, numbering_pattern, settings_json,
-		       created_at, created_by, updated_at, updated_by
-		  FROM sp3_workspace WHERE id = $1`, id,
+		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.settings_json,
+		       w.created_at, w.created_by, w.updated_at, w.updated_by,
+		       (f.user_id IS NOT NULL) AS is_favorite,
+		       (SELECT COUNT(*) FROM sp3_workspace_member m WHERE m.workspace_id = w.id) AS member_count
+		  FROM sp3_workspace w
+		  LEFT JOIN sp3_workspace_favorite f
+		         ON f.workspace_id = w.id AND f.user_id = $2
+		 WHERE w.id = $1`, id, userID,
 	).Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
 		&ws.NumberingPattern, &ws.Settings,
-		&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy)
+		&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
+		&ws.IsFavorite, &ws.MemberCount)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -67,7 +76,7 @@ func (r *Repository) Get(ctx context.Context, id int64) (*Workspace, error) {
 	return &ws, nil
 }
 
-func (r *Repository) Update(ctx context.Context, id int64, in UpdateInput) (*Workspace, error) {
+func (r *Repository) Update(ctx context.Context, id, userID int64, in UpdateInput) (*Workspace, error) {
 	sets := []string{}
 	args := []any{}
 	idx := 1
@@ -87,7 +96,7 @@ func (r *Repository) Update(ctx context.Context, id int64, in UpdateInput) (*Wor
 		idx++
 	}
 	if len(sets) == 0 {
-		return r.Get(ctx, id)
+		return r.Get(ctx, id, userID)
 	}
 	args = append(args, id)
 	q := fmt.Sprintf("UPDATE sp3_workspace SET %s WHERE id = $%d", strings.Join(sets, ", "), idx)
@@ -98,7 +107,7 @@ func (r *Repository) Update(ctx context.Context, id int64, in UpdateInput) (*Wor
 	if tag.RowsAffected() == 0 {
 		return nil, ErrNotFound
 	}
-	return r.Get(ctx, id)
+	return r.Get(ctx, id, userID)
 }
 
 func (r *Repository) Delete(ctx context.Context, id int64) error {
@@ -112,13 +121,18 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// ListForUser returns workspaces where the user is a member.
+// ListForUser returns workspaces where the user is a member, with is_favorite
+// flag and total member_count populated.
 func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspace, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.settings_json,
-		       w.created_at, w.created_by, w.updated_at, w.updated_by
+		       w.created_at, w.created_by, w.updated_at, w.updated_by,
+		       (f.user_id IS NOT NULL) AS is_favorite,
+		       (SELECT COUNT(*) FROM sp3_workspace_member mc WHERE mc.workspace_id = w.id) AS member_count
 		  FROM sp3_workspace w
 		  JOIN sp3_workspace_member m ON m.workspace_id = w.id
+		  LEFT JOIN sp3_workspace_favorite f
+		         ON f.workspace_id = w.id AND f.user_id = $1
 		 WHERE m.user_id = $1
 		 ORDER BY w.name`, userID)
 	if err != nil {
@@ -130,12 +144,39 @@ func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspac
 		var ws Workspace
 		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
 			&ws.NumberingPattern, &ws.Settings,
-			&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy); err != nil {
+			&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
+			&ws.IsFavorite, &ws.MemberCount); err != nil {
 			return nil, err
 		}
 		out = append(out, &ws)
 	}
 	return out, rows.Err()
+}
+
+// AddFavorite idempotently marks workspace as favorite for the user.
+func (r *Repository) AddFavorite(ctx context.Context, workspaceID, userID int64) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO sp3_workspace_favorite (workspace_id, user_id)
+		VALUES ($1, $2)
+		ON CONFLICT DO NOTHING`, workspaceID, userID)
+	return err
+}
+
+// RemoveFavorite idempotently removes a favorite (no-op if not present).
+func (r *Repository) RemoveFavorite(ctx context.Context, workspaceID, userID int64) error {
+	_, err := r.db.Exec(ctx,
+		"DELETE FROM sp3_workspace_favorite WHERE workspace_id=$1 AND user_id=$2",
+		workspaceID, userID)
+	return err
+}
+
+// WorkspaceExists returns true if the row exists. Used by favorite handler
+// to return 404 before touching the favorite table.
+func (r *Repository) WorkspaceExists(ctx context.Context, id int64) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx,
+		"SELECT EXISTS(SELECT 1 FROM sp3_workspace WHERE id = $1)", id).Scan(&exists)
+	return exists, err
 }
 
 // --- Member operations ---
@@ -237,8 +278,6 @@ func (r *Repository) ListRoleAssignments(ctx context.Context, workspaceID int64)
 	return out, rows.Err()
 }
 
-// ResolveUserRoles returns the set of roles the user holds in this workspace,
-// merging direct user grants with team-based grants.
 func (r *Repository) ResolveUserRoles(ctx context.Context, workspaceID, userID int64) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT role::text FROM sp3_workspace_role_assignment
@@ -268,9 +307,6 @@ func (r *Repository) ResolveUserRoles(ctx context.Context, workspaceID, userID i
 	return roles, rows.Err()
 }
 
-// isUniqueViolation reports whether err is a Postgres unique-constraint
-// violation (SQLSTATE 23505). Detection uses typed pgconn.PgError rather
-// than string matching so constraint name changes don't silently break us.
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
