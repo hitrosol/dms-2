@@ -39,3 +39,38 @@ export interface UpdateDocumentInput {
   content?: unknown;
   save_type?: SaveType;
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// Collab refactor additions — load + snapshot + published shapes.
+// Old Revision / RevisionSummary kept for now; will be removed once
+// the editor refactor lands (Phase 5).
+// ─────────────────────────────────────────────────────────────────────────
+
+export interface DocumentLoad {
+  document: Document;
+  /** Base64-encoded Yjs state binary; pass to Y.applyUpdate after base64 decode. */
+  yjs_state: string;
+}
+
+export interface SnapshotSummary {
+  id: number;
+  taken_by: number;
+  taken_at: string;
+  kind: "manual" | "transition" | "auto";
+  label?: string;
+  workflow_status: string;
+}
+
+export interface Snapshot extends SnapshotSummary {
+  document_id: number;
+  /** Base64-encoded Yjs state binary. */
+  yjs_state?: string;
+  /** Materialized TipTap JSON for rendering without Yjs runtime. */
+  content_json: unknown;
+  last_update_id?: number;
+}
+
+export interface CreateSnapshotInput {
+  label?: string;
+  kind?: "manual" | "transition" | "auto";
+}

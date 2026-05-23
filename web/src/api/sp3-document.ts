@@ -2,6 +2,8 @@ import { api } from './client';
 import type {
   Document, Revision, RevisionSummary,
   CreateDocumentInput, UpdateDocumentInput,
+  // collab additions:
+  DocumentLoad, Snapshot, SnapshotSummary, CreateSnapshotInput,
 } from '@/modules/sp3/documents/types';
 
 export async function fetchDocumentsInWorkspace(workspaceId: number): Promise<Document[]> {
@@ -44,4 +46,46 @@ export function beaconUpdate(documentId: number, input: UpdateDocumentInput): bo
   if (typeof navigator === 'undefined' || !navigator.sendBeacon) return false;
   const blob = new Blob([JSON.stringify(input)], { type: 'application/json' });
   return navigator.sendBeacon(`/api/v1/sp3/document/${documentId}`, blob);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Collab refactor endpoints
+// ─────────────────────────────────────────────────────────────────────────
+
+export async function loadDocument(id: number): Promise<DocumentLoad> {
+  return api<DocumentLoad>(`/sp3/document/${id}/load`);
+}
+
+export async function createSnapshot(id: number, body: CreateSnapshotInput): Promise<Snapshot> {
+  return api<Snapshot>(`/sp3/document/${id}/snapshot`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function listSnapshots(id: number, limit = 50): Promise<SnapshotSummary[]> {
+  return api<SnapshotSummary[]>(`/sp3/document/${id}/snapshot?limit=${limit}`);
+}
+
+export async function getSnapshot(documentId: number, snapshotId: number): Promise<Snapshot> {
+  return api<Snapshot>(`/sp3/document/${documentId}/snapshot/${snapshotId}`);
+}
+
+export async function restoreSnapshot(documentId: number, snapshotId: number): Promise<Snapshot> {
+  return api<Snapshot>(`/sp3/document/${documentId}/restore/${snapshotId}`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function getPublishedDocument(id: number): Promise<Snapshot> {
+  return api<Snapshot>(`/sp3/document/${id}/published`);
+}
+
+export async function listPublishedHistory(id: number): Promise<SnapshotSummary[]> {
+  return api<SnapshotSummary[]>(`/sp3/document/${id}/published/history`);
+}
+
+export async function getPublishedByID(documentId: number, snapshotId: number): Promise<Snapshot> {
+  return api<Snapshot>(`/sp3/document/${documentId}/published/${snapshotId}`);
 }
