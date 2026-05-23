@@ -1,5 +1,7 @@
-import { useNavigate } from 'react-router-dom';
-import { ChevronUp, User as UserIcon, KeyRound, Settings, LogOut } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  ChevronUp, User as UserIcon, LayoutDashboard, FileText, LogOut,
+} from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -9,10 +11,19 @@ import {
 export function UserMenu() {
   const { user, menus, logout } = useAuth();
   const nav = useNavigate();
+  const loc = useLocation();
   const isAdmin = menus.some((m) => m.code === 'core' && m.is_app);
+  const inAdminMode = loc.pathname.startsWith('/admin');
 
   const initials = (user?.username ?? '?').slice(0, 2).toUpperCase();
   const displayName = user?.username ?? 'Guest';
+
+  // Context-aware app switcher: show the OTHER app as an item, so the user
+  // can flip between Administration and Panduan Perusahaan from one place.
+  const otherApp = inAdminMode
+    ? { label: 'Panduan Perusahaan', path: '/sp3', icon: FileText }
+    : { label: 'Administration', path: '/admin/users', icon: LayoutDashboard };
+  const OtherIcon = otherApp.icon;
 
   return (
     <DropdownMenu>
@@ -26,16 +37,16 @@ export function UserMenu() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-56">
-        <DropdownMenuItem disabled>
+        <DropdownMenuItem onClick={() => nav('/profile')}>
           <UserIcon className="w-4 h-4 mr-2" /> Profil
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => nav('/auth/change-password')}>
-          <KeyRound className="w-4 h-4 mr-2" /> Ubah Password
-        </DropdownMenuItem>
         {isAdmin && (
-          <DropdownMenuItem onClick={() => nav('/admin/settings')}>
-            <Settings className="w-4 h-4 mr-2" /> Settings
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => nav(otherApp.path)}>
+              <OtherIcon className="w-4 h-4 mr-2" /> {otherApp.label}
+            </DropdownMenuItem>
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
