@@ -29,10 +29,12 @@ func (r *Repository) Create(ctx context.Context, workspaceID int64, in CreateInp
 		INSERT INTO sp3_document (workspace_id, title, type)
 		VALUES ($1, $2, $3)
 		RETURNING id, workspace_id, title, type::text, document_number, status::text,
-		          working_content_json, created_at, created_by, updated_at, updated_by`,
+		          yjs_state_cache, yjs_cache_update_id, active_editor_count,
+		          created_at, created_by, updated_at, updated_by`,
 		workspaceID, in.Title, in.Type,
 	).Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
-		&doc.DocumentNumber, &doc.Status, &doc.WorkingContentJSON,
+		&doc.DocumentNumber, &doc.Status, &doc.YjsStateCache, &doc.YjsCacheUpdateID,
+		&doc.ActiveEditorCount,
 		&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy)
 	if err != nil {
 		return nil, fmt.Errorf("create document: %w", err)
@@ -44,10 +46,12 @@ func (r *Repository) Get(ctx context.Context, id int64) (*Document, error) {
 	var doc Document
 	err := r.db.QueryRow(ctx, `
 		SELECT id, workspace_id, title, type::text, document_number, status::text,
-		       working_content_json, created_at, created_by, updated_at, updated_by
+		       yjs_state_cache, yjs_cache_update_id, active_editor_count,
+		       created_at, created_by, updated_at, updated_by
 		  FROM sp3_document WHERE id = $1`, id,
 	).Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
-		&doc.DocumentNumber, &doc.Status, &doc.WorkingContentJSON,
+		&doc.DocumentNumber, &doc.Status, &doc.YjsStateCache, &doc.YjsCacheUpdateID,
+		&doc.ActiveEditorCount,
 		&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -127,7 +131,8 @@ func (r *Repository) GetEditorCount(ctx context.Context, docID int64) (int, erro
 func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([]*Document, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, workspace_id, title, type::text, document_number, status::text,
-		       working_content_json, created_at, created_by, updated_at, updated_by
+		       yjs_state_cache, yjs_cache_update_id, active_editor_count,
+		       created_at, created_by, updated_at, updated_by
 		  FROM sp3_document
 		 WHERE workspace_id = $1 AND status != 'archived'
 		 ORDER BY updated_at DESC`, workspaceID)
@@ -139,7 +144,8 @@ func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([
 	for rows.Next() {
 		var doc Document
 		if err := rows.Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
-			&doc.DocumentNumber, &doc.Status, &doc.WorkingContentJSON,
+			&doc.DocumentNumber, &doc.Status, &doc.YjsStateCache, &doc.YjsCacheUpdateID,
+			&doc.ActiveEditorCount,
 			&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy); err != nil {
 			return nil, err
 		}
@@ -148,7 +154,7 @@ func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([
 	return out, rows.Err()
 }
 
-// UpdateTitle patches only the title. Does NOT create a revision row.
+// UpdateTitle patches only the title. Does NOT create a snapshot row.
 func (r *Repository) UpdateTitle(ctx context.Context, id int64, title string) error {
 	tag, err := r.db.Exec(ctx,
 		"UPDATE sp3_document SET title = $2 WHERE id = $1", id, title)
@@ -159,39 +165,6 @@ func (r *Repository) UpdateTitle(ctx context.Context, id int64, title string) er
 		return ErrNotFound
 	}
 	return nil
-}
-
-// UpdateContent patches working_content_json AND inserts a revision row in
-// the same transaction. saveType must be 'autosave' or 'manual'.
-func (r *Repository) UpdateContent(ctx context.Context, id int64, content json.RawMessage, savedBy int64, saveType string) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	var status string
-	err = tx.QueryRow(ctx,
-		"UPDATE sp3_document SET working_content_json = $2 WHERE id = $1 RETURNING status::text",
-		id, content,
-	).Scan(&status)
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("update content: %w", err)
-	}
-
-	_, err = tx.Exec(ctx, `
-		INSERT INTO sp3_document_revision
-			(document_id, saved_by, save_type, content_json, workflow_status)
-		VALUES ($1, $2, $3, $4, $5)`,
-		id, savedBy, saveType, content, status,
-	)
-	if err != nil {
-		return fmt.Errorf("insert revision: %w", err)
-	}
-	return tx.Commit(ctx)
 }
 
 // Archive sets status='archived'. Returns ErrNotFound if document doesn't exist.
@@ -207,47 +180,151 @@ func (r *Repository) Archive(ctx context.Context, id int64) error {
 	return nil
 }
 
-// ListRevisions returns revision summaries (no content) for a document,
-// most-recent first, limited to `limit` rows.
-func (r *Repository) ListRevisions(ctx context.Context, documentID int64, limit int) ([]RevisionSummary, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
+// LoadStateWithReplay returns the Yjs state for a document by concatenating
+// the cached state binary with every op-log update written after the cache
+// pointer. Returns (state, lastUpdateID, error). lastUpdateID is the highest
+// ID seen; nil when no updates were applied. The returned bytes can be
+// passed to Y.applyUpdate sequentially on the client.
+func (r *Repository) LoadStateWithReplay(ctx context.Context, docID int64) ([]byte, *int64, error) {
+	var cache []byte
+	var cachePtr sql.NullInt64
+	err := r.db.QueryRow(ctx,
+		`SELECT yjs_state_cache, yjs_cache_update_id FROM sp3_document WHERE id = $1`,
+		docID).Scan(&cache, &cachePtr)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, ErrNotFound
 	}
-	rows, err := r.db.Query(ctx, `
-		SELECT id, document_id, saved_by, saved_at, save_type::text, workflow_status::text
-		  FROM sp3_document_revision
-		 WHERE document_id = $1
-		 ORDER BY saved_at DESC
-		 LIMIT $2`, documentID, limit)
-	if err != nil {
-		return nil, fmt.Errorf("list revisions: %w", err)
-	}
+	if err != nil { return nil, nil, fmt.Errorf("read state cache: %w", err) }
+
+	var ptr any
+	if cachePtr.Valid { ptr = cachePtr.Int64 } else { ptr = nil }
+	rows, err := r.db.Query(ctx,
+		`SELECT id, update_data FROM sp3_document_yjs_update
+		 WHERE document_id = $1 AND ($2::bigint IS NULL OR id > $2::bigint)
+		 ORDER BY id ASC`,
+		docID, ptr)
+	if err != nil { return nil, nil, fmt.Errorf("query updates: %w", err) }
 	defer rows.Close()
-	out := []RevisionSummary{}
+
+	chunks := [][]byte{}
+	if len(cache) > 0 { chunks = append(chunks, cache) }
+	var lastID int64
 	for rows.Next() {
-		var rv RevisionSummary
-		if err := rows.Scan(&rv.ID, &rv.DocumentID, &rv.SavedBy,
-			&rv.SavedAt, &rv.SaveType, &rv.WorkflowStatus); err != nil {
+		var id int64
+		var data []byte
+		if err := rows.Scan(&id, &data); err != nil {
+			return nil, nil, fmt.Errorf("scan update: %w", err)
+		}
+		chunks = append(chunks, data)
+		lastID = id
+	}
+	if err := rows.Err(); err != nil { return nil, nil, err }
+
+	total := 0
+	for _, p := range chunks { total += len(p) }
+	buf := make([]byte, 0, total)
+	for _, p := range chunks { buf = append(buf, p...) }
+
+	var lastPtr *int64
+	if lastID != 0 { lastPtr = &lastID }
+	return buf, lastPtr, nil
+}
+
+// SnapshotInput is the data needed to persist a new snapshot.
+type SnapshotInput struct {
+	DocumentID     int64
+	TakenBy        int64
+	Kind           string
+	Label          *string
+	WorkflowStatus string
+	YjsState       []byte
+	ContentJSON    json.RawMessage
+	LastUpdateID   *int64
+}
+
+func (r *Repository) CreateSnapshot(ctx context.Context, in SnapshotInput) (*Snapshot, error) {
+	var s Snapshot
+	err := r.db.QueryRow(ctx, `
+		INSERT INTO sp3_document_snapshot
+		    (document_id, taken_by, kind, label, workflow_status,
+		     yjs_state, content_json, last_update_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		RETURNING id, document_id, taken_by, taken_at, kind::text, label,
+		          workflow_status::text, yjs_state, content_json, last_update_id`,
+		in.DocumentID, in.TakenBy, in.Kind, in.Label, in.WorkflowStatus,
+		in.YjsState, in.ContentJSON, in.LastUpdateID,
+	).Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
+		&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+	if err != nil { return nil, fmt.Errorf("insert snapshot: %w", err) }
+	return &s, nil
+}
+
+func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) ([]SnapshotSummary, error) {
+	if limit <= 0 || limit > 200 { limit = 50 }
+	rows, err := r.db.Query(ctx, `
+		SELECT id, taken_by, taken_at, kind::text, label, workflow_status::text
+		FROM sp3_document_snapshot WHERE document_id = $1
+		ORDER BY taken_at DESC LIMIT $2`, docID, limit)
+	if err != nil { return nil, err }
+	defer rows.Close()
+	out := []SnapshotSummary{}
+	for rows.Next() {
+		var s SnapshotSummary
+		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus); err != nil {
 			return nil, err
 		}
-		out = append(out, rv)
+		out = append(out, s)
 	}
 	return out, rows.Err()
 }
 
-func (r *Repository) GetRevision(ctx context.Context, revisionID int64) (*Revision, error) {
-	var rv Revision
+func (r *Repository) GetSnapshot(ctx context.Context, snapshotID int64) (*Snapshot, error) {
+	var s Snapshot
 	err := r.db.QueryRow(ctx, `
-		SELECT id, document_id, saved_by, saved_at, save_type::text,
-		       workflow_status::text, content_json
-		  FROM sp3_document_revision WHERE id = $1`, revisionID,
-	).Scan(&rv.ID, &rv.DocumentID, &rv.SavedBy, &rv.SavedAt,
-		&rv.SaveType, &rv.WorkflowStatus, &rv.ContentJSON)
+		SELECT id, document_id, taken_by, taken_at, kind::text, label,
+		       workflow_status::text, yjs_state, content_json, last_update_id
+		FROM sp3_document_snapshot WHERE id = $1`, snapshotID).
+		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	if err != nil {
-		return nil, fmt.Errorf("get revision: %w", err)
+	if err != nil { return nil, err }
+	return &s, nil
+}
+
+func (r *Repository) ListPublishedSnapshots(ctx context.Context, docID int64) ([]SnapshotSummary, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, taken_by, taken_at, kind::text, label, workflow_status::text
+		FROM sp3_document_snapshot
+		WHERE document_id = $1 AND workflow_status = 'approved'
+		ORDER BY taken_at DESC`, docID)
+	if err != nil { return nil, err }
+	defer rows.Close()
+	out := []SnapshotSummary{}
+	for rows.Next() {
+		var s SnapshotSummary
+		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
 	}
-	return &rv, nil
+	return out, rows.Err()
+}
+
+func (r *Repository) GetLatestPublishedSnapshot(ctx context.Context, docID int64) (*Snapshot, error) {
+	var s Snapshot
+	err := r.db.QueryRow(ctx, `
+		SELECT id, document_id, taken_by, taken_at, kind::text, label,
+		       workflow_status::text, yjs_state, content_json, last_update_id
+		FROM sp3_document_snapshot
+		WHERE document_id = $1 AND workflow_status = 'approved'
+		ORDER BY taken_at DESC LIMIT 1`, docID).
+		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil { return nil, err }
+	return &s, nil
 }
