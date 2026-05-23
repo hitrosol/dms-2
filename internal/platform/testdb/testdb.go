@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
@@ -39,15 +40,20 @@ func New(t *testing.T) *pgxpool.Pool {
 	dsn, err := pg.ConnectionString(ctx, "sslmode=disable")
 	require.NoError(t, err)
 
-	pool, err := pgxpool.New(ctx, dsn)
+	// Migration 0004 needs app.collab_password set (used by CREATE ROLE format()).
+	// Inject a placeholder via AfterConnect so every connection in the pool carries
+	// the GUC — tests don't connect as that role unless they explicitly build a
+	// separate pool for it (see sp3/document/migrations_role_int_test.go).
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+		_, err := c.Exec(ctx, `SET app.collab_password TO 'test_collab_pw'`)
+		return err
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-
-	// Migration 0004 needs app.collab_password set (used by CREATE ROLE format()).
-	// Inject a placeholder — tests don't connect as that role unless they explicitly
-	// build a separate pool for it (see sp3/document/migrations_role_int_test.go).
-	_, err = pool.Exec(ctx, `ALTER DATABASE test SET app.collab_password TO 'test_collab_pw'`)
-	require.NoError(t, err)
 
 	logger := log.New("test")
 	require.NoError(t, modulekit.EnsureMigrationsTable(ctx, pool))
