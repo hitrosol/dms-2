@@ -1,11 +1,25 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Trash2, Plus, ShieldCheck } from 'lucide-react';
 import {
   fetchMembers, addMember, removeMember,
   fetchRoleAssignments, grantRole, revokeRole,
-} from '../../../api/sp3-workspace';
-import { fetchTeams } from '../../../api/sp3-team';
+} from '@/api/sp3-workspace';
+import { fetchTeams } from '@/api/sp3-team';
 import type { WorkspaceRole } from './types';
+import { ApiError } from '@/api/types';
+import { Input } from '@/ui/input';
+import { Button } from '@/ui/button';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/ui/select';
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/ui/table';
+import { RoleBadge } from '@/components/RoleBadge';
+import { EmptyState } from '@/components/EmptyState';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 const ROLES: WorkspaceRole[] = ['drafter', 'reviewer', 'approver', 'admin_sp3', 'user'];
 
@@ -28,100 +42,169 @@ export function MemberPanel({ workspaceId }: Props) {
   });
 
   const [newUserId, setNewUserId] = useState('');
+  const [pendingRemove, setPendingRemove] = useState<number | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<number | null>(null);
+
+  const invalidateMembers = () =>
+    qc.invalidateQueries({ queryKey: ['sp3-members', workspaceId] });
+  const invalidateRoles = () =>
+    qc.invalidateQueries({ queryKey: ['sp3-roles', workspaceId] });
 
   const addMut = useMutation({
     mutationFn: (uid: number) => addMember(workspaceId, uid),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sp3-members', workspaceId] }); setNewUserId(''); },
+    onSuccess: () => { invalidateMembers(); setNewUserId(''); toast.success('Anggota ditambahkan'); },
+    onError: (err) => toast.error(err instanceof ApiError ? err.body.message : 'Gagal'),
   });
   const removeMut = useMutation({
     mutationFn: (uid: number) => removeMember(workspaceId, uid),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-members', workspaceId] }),
+    onSuccess: () => { invalidateMembers(); toast.success('Anggota dihapus'); setPendingRemove(null); },
+    onError: (err) => toast.error(err instanceof ApiError ? err.body.message : 'Gagal'),
   });
   const grantMut = useMutation({
     mutationFn: (vars: { role: string; principalType: string; principalId: number }) =>
       grantRole(workspaceId, vars.role, vars.principalType, vars.principalId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-roles', workspaceId] }),
+    onSuccess: () => { invalidateRoles(); toast.success('Role diberikan'); },
+    onError: (err) => toast.error(err instanceof ApiError ? err.body.message : 'Gagal'),
   });
   const revokeMut = useMutation({
     mutationFn: (id: number) => revokeRole(workspaceId, id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-roles', workspaceId] }),
+    onSuccess: () => { invalidateRoles(); toast.success('Role dicabut'); setPendingRevoke(null); },
+    onError: (err) => toast.error(err instanceof ApiError ? err.body.message : 'Gagal'),
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Members section */}
       <section>
-        <h2 className="text-lg font-semibold mb-2">Anggota Workspace</h2>
-        <p className="text-sm text-gray-600 mb-2">
+        <h2 className="text-lg font-semibold">Anggota Workspace</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">
           User harus jadi anggota workspace dulu sebelum bisa diberi role.
         </p>
-        <div className="flex gap-2 mb-3">
-          <input value={newUserId} onChange={(e) => setNewUserId(e.target.value)}
-            type="number" placeholder="User ID"
-            className="border rounded px-3 py-1 w-32" />
-          <button onClick={() => { const n = Number(newUserId); if (n > 0) addMut.mutate(n); }}
-            className="px-3 py-1 bg-blue-600 text-white rounded text-sm">
-            Tambah Anggota
-          </button>
+        <div className="flex gap-2 mt-3 max-w-md">
+          <Input
+            type="number" value={newUserId}
+            onChange={(e) => setNewUserId(e.target.value)}
+            placeholder="User ID"
+          />
+          <Button
+            onClick={() => { const n = Number(newUserId); if (n > 0) addMut.mutate(n); }}
+            disabled={addMut.isPending || !newUserId}
+          >
+            <Plus className="w-4 h-4 mr-1" /> Anggota
+          </Button>
         </div>
-        <table className="w-full text-sm border">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="text-left px-3 py-2">User ID</th>
-              <th className="text-left px-3 py-2">Ditambah</th>
-              <th className="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {(members.data ?? []).map((m) => (
-              <tr key={m.user_id} className="border-t">
-                <td className="px-3 py-2">{m.user_id}</td>
-                <td className="px-3 py-2 text-gray-600">{new Date(m.added_at).toLocaleString()}</td>
-                <td className="px-3 py-2 text-right">
-                  <button onClick={() => removeMut.mutate(m.user_id)}
-                    className="text-red-600 hover:underline text-xs">Hapus</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+        <div className="mt-4 border border-border rounded-lg overflow-hidden">
+          {(members.data ?? []).length === 0 ? (
+            <EmptyState title="Belum ada anggota" description="Tambah user ke workspace dulu." />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-24">User ID</TableHead>
+                  <TableHead>Ditambah</TableHead>
+                  <TableHead className="w-20" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(members.data ?? []).map((m) => (
+                  <TableRow key={m.user_id}>
+                    <TableCell className="font-mono">#{m.user_id}</TableCell>
+                    <TableCell className="text-muted-foreground text-sm">
+                      {new Date(m.added_at).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost" size="sm"
+                        onClick={() => setPendingRemove(m.user_id)}
+                      >
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </section>
 
       {/* Role assignments */}
       <section>
-        <h2 className="text-lg font-semibold mb-2">Role Assignments</h2>
-        <div className="flex gap-2 mb-3 items-end flex-wrap">
+        <h2 className="text-lg font-semibold">Role Assignments</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          Berikan role per user atau per team.
+        </p>
+        <div className="mt-3 flex gap-2 items-end flex-wrap">
           <GrantRoleForm
             roles={ROLES}
             teams={teams.data ?? []}
             members={members.data ?? []}
             onGrant={(r, pt, pid) => grantMut.mutate({ role: r, principalType: pt, principalId: pid })}
+            pending={grantMut.isPending}
           />
         </div>
-        <table className="w-full text-sm border">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="text-left px-3 py-2">Role</th>
-              <th className="text-left px-3 py-2">Tipe</th>
-              <th className="text-left px-3 py-2">Principal ID</th>
-              <th className="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {(roles.data ?? []).map((ra) => (
-              <tr key={ra.id} className="border-t">
-                <td className="px-3 py-2"><span className="font-mono bg-gray-100 px-2 py-1 rounded text-xs">{ra.role}</span></td>
-                <td className="px-3 py-2">{ra.principal_type}</td>
-                <td className="px-3 py-2">{ra.principal_id}</td>
-                <td className="px-3 py-2 text-right">
-                  <button onClick={() => revokeMut.mutate(ra.id)}
-                    className="text-red-600 hover:underline text-xs">Cabut</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+        <div className="mt-4 border border-border rounded-lg overflow-hidden">
+          {(roles.data ?? []).length === 0 ? (
+            <EmptyState
+              icon={ShieldCheck}
+              title="Belum ada role assignment"
+              description="Berikan role ke anggota atau team menggunakan form di atas."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Tipe</TableHead>
+                  <TableHead>Principal ID</TableHead>
+                  <TableHead className="w-20" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(roles.data ?? []).map((ra) => (
+                  <TableRow key={ra.id}>
+                    <TableCell><RoleBadge role={ra.role} /></TableCell>
+                    <TableCell className="text-sm">{ra.principal_type}</TableCell>
+                    <TableCell className="font-mono text-sm">#{ra.principal_id}</TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost" size="sm"
+                        onClick={() => setPendingRevoke(ra.id)}
+                      >
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </section>
+
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(o) => { if (!o) setPendingRemove(null); }}
+        title="Hapus anggota?"
+        description={`User #${pendingRemove} akan kehilangan akses ke workspace ini.`}
+        destructive
+        confirmLabel="Hapus"
+        loading={removeMut.isPending}
+        onConfirm={() => pendingRemove !== null && removeMut.mutate(pendingRemove)}
+      />
+
+      <ConfirmDialog
+        open={pendingRevoke !== null}
+        onOpenChange={(o) => { if (!o) setPendingRevoke(null); }}
+        title="Cabut role?"
+        description="Role assignment ini akan dihapus."
+        destructive
+        confirmLabel="Cabut"
+        loading={revokeMut.isPending}
+        onConfirm={() => pendingRevoke !== null && revokeMut.mutate(pendingRevoke)}
+      />
     </div>
   );
 }
@@ -131,41 +214,60 @@ interface GrantFormProps {
   members: { user_id: number }[];
   teams: { id: number; name: string }[];
   onGrant: (role: string, principalType: string, principalId: number) => void;
+  pending: boolean;
 }
 
-function GrantRoleForm({ roles, members, teams, onGrant }: GrantFormProps) {
+function GrantRoleForm({ roles, members, teams, onGrant, pending }: GrantFormProps) {
   const [role, setRole] = useState<WorkspaceRole>('drafter');
   const [pType, setPType] = useState<'user' | 'team'>('user');
   const [pId, setPId] = useState('');
 
+  const principalOptions = pType === 'user'
+    ? members.map((m) => ({ value: String(m.user_id), label: `User #${m.user_id}` }))
+    : teams.map((t) => ({ value: String(t.id), label: t.name }));
+
   return (
     <>
-      <select value={role} onChange={(e) => setRole(e.target.value as WorkspaceRole)}
-        className="border rounded px-2 py-1">
-        {roles.map((r) => <option key={r} value={r}>{r}</option>)}
-      </select>
-      <select value={pType} onChange={(e) => setPType(e.target.value as 'user' | 'team')}
-        className="border rounded px-2 py-1">
-        <option value="user">User</option>
-        <option value="team">Team</option>
-      </select>
-      {pType === 'user' ? (
-        <select value={pId} onChange={(e) => setPId(e.target.value)}
-          className="border rounded px-2 py-1">
-          <option value="">— pilih user —</option>
-          {members.map((m) => <option key={m.user_id} value={m.user_id}>User #{m.user_id}</option>)}
-        </select>
-      ) : (
-        <select value={pId} onChange={(e) => setPId(e.target.value)}
-          className="border rounded px-2 py-1">
-          <option value="">— pilih team —</option>
-          {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      )}
-      <button onClick={() => { const n = Number(pId); if (n > 0) onGrant(role, pType, n); }}
-        className="px-3 py-1 bg-blue-600 text-white rounded text-sm">
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-muted-foreground">Role</label>
+        <Select value={role} onValueChange={(v) => setRole(v as WorkspaceRole)}>
+          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {roles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-muted-foreground">Untuk</label>
+        <Select value={pType} onValueChange={(v) => { setPType(v as 'user' | 'team'); setPId(''); }}>
+          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="user">User</SelectItem>
+            <SelectItem value="team">Team</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-muted-foreground">
+          {pType === 'user' ? 'Pilih user' : 'Pilih team'}
+        </label>
+        <Select value={pId} onValueChange={setPId}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="—" />
+          </SelectTrigger>
+          <SelectContent>
+            {principalOptions.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Button
+        onClick={() => { const n = Number(pId); if (n > 0) onGrant(role, pType, n); }}
+        disabled={pending || !pId}
+      >
         Grant Role
-      </button>
+      </Button>
     </>
   );
 }
