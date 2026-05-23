@@ -39,7 +39,7 @@ export function AdminSidebar() {
   const items = currentApp?.children ?? [];
 
   return (
-    <aside className="w-52 bg-card border-r border-border flex flex-col shrink-0">
+    <aside className="w-full h-full bg-card border-r border-border flex flex-col">
       <div className="flex-1 py-4 overflow-y-auto">
         <div className="px-5 mb-2 text-xs uppercase tracking-wider text-muted-foreground font-semibold">
           {currentApp?.label ?? '—'}

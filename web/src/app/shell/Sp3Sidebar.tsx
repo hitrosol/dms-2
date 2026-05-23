@@ -153,7 +153,7 @@ export function Sp3Sidebar() {
   );
 
   return (
-    <aside className="w-64 bg-card border-r border-border flex flex-col shrink-0">
+    <aside className="w-full h-full bg-card border-r border-border flex flex-col">
       <div className="px-4 py-3 border-b border-border">
         <div className="text-sm font-semibold text-foreground">Panduan Perusahaan</div>
       </div>
