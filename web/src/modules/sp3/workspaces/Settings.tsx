@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/ui/tabs';
 import { Skeleton } from '@/ui/skeleton';
 import { MemberPanel } from './MemberPanel';
 import { TeamPanel } from './TeamPanel';
+import { GeneralForm } from './GeneralForm';
 
 export function Settings() {
   const { id } = useParams<{ id: string }>();
@@ -67,9 +68,7 @@ export function Settings() {
         </TabsContent>
         <TabsContent value="general">
           <Card className="p-6">
-            <p className="text-sm text-muted-foreground italic">
-              General form — coming in Task 11.
-            </p>
+            <GeneralForm workspace={ws} />
           </Card>
         </TabsContent>
       </Tabs>
