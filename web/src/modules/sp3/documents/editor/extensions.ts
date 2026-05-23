@@ -9,6 +9,10 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import Placeholder from '@tiptap/extension-placeholder';
 import { SlashCommand } from './SlashCommand';
+import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
+import type { Doc as YDoc } from 'yjs';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 
 export const editorExtensions = [
   StarterKit.configure({
@@ -38,3 +42,46 @@ export const editorExtensions = [
   }),
   SlashCommand,
 ];
+
+// For collab mode, History must be disabled — Yjs owns undo/redo through
+// its own UndoManager (provided by the Collaboration extension).
+//
+// The factory returns the same set of extensions as editorExtensions but with
+// StarterKit configured to disable history, plus Collaboration + Cursor.
+export function collabExtensions(opts: {
+  doc: YDoc;
+  provider: HocuspocusProvider;
+  user: { name: string; color: string };
+}) {
+  return [
+    StarterKit.configure({
+      heading: { levels: [1, 2, 3] },
+      history: false,
+    }),
+    Link.configure({
+      openOnClick: false,
+      autolink: true,
+      HTMLAttributes: { rel: 'noopener noreferrer' },
+    }),
+    ResizableImage.configure({
+      inline: false,
+      allowBase64: false,
+      HTMLAttributes: { class: 'rounded-md max-w-full h-auto' },
+    }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Table.configure({ resizable: true }),
+    TableRow,
+    TableCell,
+    TableHeader,
+    Placeholder.configure({
+      placeholder: ({ node }) => {
+        if (node.type.name === 'heading') return 'Heading';
+        return 'Tulis "/" untuk perintah, atau mulai mengetik...';
+      },
+    }),
+    SlashCommand,
+    Collaboration.configure({ document: opts.doc }),
+    CollaborationCursor.configure({ provider: opts.provider, user: opts.user }),
+  ];
+}
