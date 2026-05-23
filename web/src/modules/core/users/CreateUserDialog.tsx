@@ -94,10 +94,10 @@ export function CreateUserDialog({ trigger }: Props) {
               id="username" value={username}
               onChange={(e) => setUsername(e.target.value)}
               required minLength={3} maxLength={64}
-              pattern="[A-Za-z0-9_.]+"
-              placeholder="andi.santoso"
+              pattern="[A-Za-z0-9]+"
+              placeholder="andisantoso"
             />
-            <p className="text-xs text-muted-foreground">3-64 karakter, alphanumeric + underscore/dot.</p>
+            <p className="text-xs text-muted-foreground">3-64 karakter, hanya huruf dan angka.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="password">Password awal <span className="text-destructive">*</span></Label>
