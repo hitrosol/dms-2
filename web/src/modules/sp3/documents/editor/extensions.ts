@@ -7,6 +7,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import Placeholder from '@tiptap/extension-placeholder';
+import { SlashCommand } from './SlashCommand';
 
 export const editorExtensions = [
   StarterKit.configure({
@@ -29,4 +30,5 @@ export const editorExtensions = [
       return 'Tulis "/" untuk perintah, atau mulai mengetik...';
     },
   }),
+  SlashCommand,
 ];

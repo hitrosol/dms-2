@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { useEditor, EditorContent, type Editor, type JSONContent } from '@tiptap/react';
 import { editorExtensions } from './extensions';
+import { BubbleToolbar } from './BubbleToolbar';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -39,6 +40,7 @@ export function EditorChrome({
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       {topSlot}
+      {editor && editable && <BubbleToolbar editor={editor} />}
       <EditorContent editor={editor} />
     </div>
   );
