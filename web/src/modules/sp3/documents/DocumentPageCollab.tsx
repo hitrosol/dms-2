@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { ChevronLeft, MoreHorizontal, Trash2 } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { fetchDocument, deleteDocument } from '@/api/sp3-document';
+import { ApiError } from '@/api/types';
+import { useAuth } from '@/app/auth/AuthContext';
+import { PageContainer } from '@/components/PageContainer';
+import { Card } from '@/ui/card';
+import { Button } from '@/ui/button';
+import { Badge } from '@/ui/badge';
+import { Skeleton } from '@/ui/skeleton';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/ui/dropdown-menu';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EditorChromeCollab } from './editor/EditorChromeCollab';
+import { PublishedView } from './editor/PublishedView';
+import { PresencePeers } from './editor/PresencePeers';
+import { CollabStatusPill } from './editor/CollabStatusPill';
+import { SnapshotMenu } from './editor/SnapshotMenu';
+import { useResolvedRoles, canRead, canWrite, canDelete } from './hooks/useResolvedRoles';
+import type { CollabStatus } from './editor/useCollabDoc';
+
+const TYPE_LABEL: Record<string, string> = {
+  kebijakan: 'Kebijakan',
+  sop: 'SOP',
+  juknis: 'Juknis',
+};
+
+export function DocumentPageCollab() {
+  const { id, docId } = useParams<{ id: string; docId: string }>();
+  const workspaceId = Number(id);
+  const documentId = Number(docId);
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { user } = useAuth();
+
+  const rolesQuery = useResolvedRoles(workspaceId, user?.id);
+  const roles = rolesQuery.data?.roles;
+  const allowedView = canRead(roles);
+  const writable = canWrite(roles);
+
+  // User-biasa (read-only role only): the published-view path. Does NOT call
+  // any collab/Yjs API. Falls back to the empty-state inside PublishedView.
+  const isUserBiasa = roles !== undefined
+    && !writable
+    && !roles.some((r) => ['reviewer', 'approver'].includes(r));
+
+  const docQuery = useQuery({
+    queryKey: ['sp3-document', documentId],
+    queryFn: () => fetchDocument(documentId),
+    enabled: !Number.isNaN(documentId) && allowedView,
+  });
+
+  const [collabStatus, setCollabStatus] = useState<CollabStatus>({ status: 'loading' });
+  const [pendingDelete, setPendingDelete] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // SnapshotMenu fires a custom event on restore — force-reload the collab session.
+  useEffect(() => {
+    const handler = () => setReloadKey((k) => k + 1);
+    window.addEventListener('collab:reload', handler);
+    return () => window.removeEventListener('collab:reload', handler);
+  }, []);
+
+  const del = useMutation({
+    mutationFn: () => deleteDocument(documentId),
+    onSuccess: () => {
+      toast.success('Dokumen diarsipkan');
+      qc.invalidateQueries({ queryKey: ['sp3-documents-workspace', workspaceId] });
+      nav(`/sp3/workspaces/${workspaceId}`);
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) toast.error(err.message);
+      else toast.error('Gagal menghapus');
+    },
+  });
+
+  // Loading / forbidden states ------------------------------------------------
+  if (rolesQuery.isLoading) {
+    return (
+      <PageContainer>
+        <Skeleton className="h-8 w-1/3 mb-4" />
+        <Skeleton className="h-96 w-full" />
+      </PageContainer>
+    );
+  }
+  if (!allowedView) {
+    return (
+      <PageContainer>
+        <div className="p-12 text-center">
+          <h2 className="text-lg font-semibold">Akses ditolak</h2>
+          <p className="text-sm text-muted-foreground mt-2">
+            Anda bukan anggota workspace ini.
+          </p>
+          <Button asChild variant="link" className="mt-4">
+            <Link to={`/sp3/workspaces/${workspaceId}`}>Kembali</Link>
+          </Button>
+        </div>
+      </PageContainer>
+    );
+  }
+
+  // User-biasa path -----------------------------------------------------------
+  if (isUserBiasa) {
+    return (
+      <PageContainer>
+        <header className="flex items-center justify-between gap-2 mb-4">
+          <Link to={`/sp3/workspaces/${workspaceId}`} className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+            <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
+          </Link>
+        </header>
+        <Card className="p-6">
+          {docQuery.data && (
+            <>
+              <div className="mb-4 flex items-center gap-2">
+                <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
+                <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
+              </div>
+              <PublishedView docId={documentId} />
+            </>
+          )}
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  // Editor / live-viewer path -------------------------------------------------
+  const peerCount = collabStatus.status === 'ready' ? collabStatus.peers.size : 0;
+
+  return (
+    <PageContainer>
+      <header className="flex items-center justify-between gap-2 mb-4">
+        <Link to={`/sp3/workspaces/${workspaceId}`} className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
+        </Link>
+        <div className="flex items-center gap-2">
+          {collabStatus.status === 'ready' && <PresencePeers peers={collabStatus.peers} />}
+          <CollabStatusPill
+            status={collabStatus.status}
+            mode={collabStatus.status === 'ready' ? collabStatus.mode : undefined}
+            peerCount={peerCount}
+            reason={collabStatus.status === 'denied' ? collabStatus.reason : undefined}
+          />
+          <SnapshotMenu docId={documentId} canWrite={writable} />
+          {canDelete(roles, docQuery.data?.created_by, user?.id) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm"><MoreHorizontal className="h-4 w-4" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setPendingDelete(true)} className="text-destructive">
+                  <Trash2 className="h-4 w-4 mr-2" /> Arsipkan
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </header>
+
+      <Card className="p-6">
+        {docQuery.data && (
+          <div className="mb-4 flex items-center gap-2">
+            <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
+            <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
+          </div>
+        )}
+        <EditorChromeCollab
+          key={reloadKey}
+          docId={documentId}
+          currentUser={{ name: user?.username ?? 'Pengguna' }}
+          onCollabStatus={setCollabStatus}
+        />
+      </Card>
+
+      <ConfirmDialog
+        open={pendingDelete}
+        onOpenChange={setPendingDelete}
+        title="Arsipkan dokumen?"
+        description="Dokumen tidak akan muncul di daftar tapi tetap tersimpan untuk audit."
+        confirmLabel="Arsipkan"
+        destructive
+        onConfirm={() => del.mutate()}
+      />
+    </PageContainer>
+  );
+}

@@ -1,6 +1,5 @@
 export type DocumentType = 'kebijakan' | 'sop' | 'juknis';
 export type DocumentStatus = 'draft' | 'in_review' | 'pending_approval' | 'approved' | 'archived';
-export type SaveType = 'autosave' | 'manual';
 
 export interface Document {
   id: number;
@@ -16,34 +15,13 @@ export interface Document {
   updated_by?: number | null;
 }
 
-export interface RevisionSummary {
-  id: number;
-  document_id: number;
-  saved_by: number;
-  saved_at: string;
-  save_type: SaveType | 'transition';
-  workflow_status: DocumentStatus;
-}
-
-export interface Revision extends RevisionSummary {
-  content: unknown;
-}
-
 export interface CreateDocumentInput {
   title: string;
   type: DocumentType;
 }
 
-export interface UpdateDocumentInput {
-  title?: string;
-  content?: unknown;
-  save_type?: SaveType;
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 // Collab refactor additions — load + snapshot + published shapes.
-// Old Revision / RevisionSummary kept for now; will be removed once
-// the editor refactor lands (Phase 5).
 // ─────────────────────────────────────────────────────────────────────────
 
 export interface DocumentLoad {
