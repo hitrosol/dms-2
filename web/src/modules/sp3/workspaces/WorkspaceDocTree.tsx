@@ -1,33 +1,87 @@
+// web/src/modules/sp3/workspaces/WorkspaceDocTree.tsx
+import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { FileText, Plus } from 'lucide-react';
+import { fetchDocumentsInWorkspace } from '@/api/sp3-document';
+import { useAuth } from '@/app/auth/AuthContext';
+import { useResolvedRoles, canWrite } from '@/modules/sp3/documents/hooks/useResolvedRoles';
+import { CreateDocumentDialog } from '@/modules/sp3/documents/CreateDocumentDialog';
+import { cn } from '@/lib/utils';
 
 interface Props {
   workspaceId: number;
 }
 
 /**
- * Placeholder document tree shown inside an expanded workspace row.
- *
- * Plan 1 (this branch): no real documents exist yet. Render a static empty
- * state + a disabled "+ Dokumen Baru" row with a Plan 2 tooltip.
- *
- * Plan 2 will swap the contents with a real document tree from the backend
- * — the consumer (Sp3Sidebar) keeps the same props shape so no callers need
- * to change.
+ * Document tree shown inside an expanded workspace row in the sidebar.
+ * Lazy-fetches documents for THIS workspace only when expanded.
  */
-export function WorkspaceDocTree({ workspaceId: _workspaceId }: Props) {
+export function WorkspaceDocTree({ workspaceId }: Props) {
+  const { user } = useAuth();
+  const params = useParams();
+  const activeDocId = params.docId ? Number(params.docId) : null;
+
+  const rolesQuery = useResolvedRoles(workspaceId, user?.id);
+  const canCreate = canWrite(rolesQuery.data?.roles);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['sp3-documents', workspaceId],
+    queryFn: () => fetchDocumentsInWorkspace(workspaceId),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="text-xs text-muted-foreground italic px-3 py-1">Memuat...</div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-xs text-destructive italic px-3 py-1">Gagal memuat</div>
+    );
+  }
+
+  const docs = data ?? [];
+
   return (
     <div className="text-xs text-muted-foreground">
-      <div className="flex items-center gap-2 px-3 py-1 italic">
-        <FileText className="w-3.5 h-3.5 shrink-0" />
-        <span>Belum ada dokumen</span>
-      </div>
-      <div
-        className="flex items-center gap-2 px-3 py-1 opacity-50 cursor-not-allowed"
-        title="Tersedia di Plan 2"
-      >
-        <Plus className="w-3.5 h-3.5 shrink-0" />
-        <span>+ Dokumen Baru</span>
-      </div>
+      {docs.length === 0 ? (
+        <div className="flex items-center gap-2 px-3 py-1 italic">
+          <FileText className="w-3.5 h-3.5 shrink-0" />
+          <span>Belum ada dokumen</span>
+        </div>
+      ) : (
+        docs.map((d) => (
+          <Link
+            key={d.id}
+            to={`/sp3/workspaces/${workspaceId}/doc/${d.id}`}
+            className={cn(
+              'flex items-center gap-2 px-3 py-1 transition-colors',
+              activeDocId === d.id
+                ? 'bg-accent text-accent-foreground font-medium'
+                : 'hover:bg-muted/50',
+            )}
+            title={d.title}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{d.title}</span>
+          </Link>
+        ))
+      )}
+      {canCreate && (
+        <CreateDocumentDialog
+          workspaceId={workspaceId}
+          trigger={
+            <button
+              className="w-full flex items-center gap-2 px-3 py-1 text-left hover:bg-muted/50 transition-colors"
+              type="button"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>+ Dokumen Baru</span>
+            </button>
+          }
+        />
+      )}
     </div>
   );
 }
