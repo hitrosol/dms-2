@@ -18,7 +18,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/admin/users" replace />} />
+        <Route index element={<Navigate to="/sp3" replace />} />
         <Route path="/admin/*" element={
           <Suspense fallback={<div>Loading…</div>}><AdminModule /></Suspense>
         } />
