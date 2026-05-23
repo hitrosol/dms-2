@@ -18,7 +18,11 @@ type Handler struct {
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
-func (h *Handler) Mount(r chi.Router) {
+// Mount installs the workspace routes. Optional `extensions` are nested
+// inside the /{id} route group — used by sibling handlers (e.g. document)
+// that need /workspace/{id}/... routes without colliding with the chi
+// router's existing /workspace subtree.
+func (h *Handler) Mount(r chi.Router, extensions ...func(chi.Router)) {
 	r.Route("/workspace", func(r chi.Router) {
 		r.Get("/", h.list)
 		r.Post("/", h.create)
@@ -39,6 +43,10 @@ func (h *Handler) Mount(r chi.Router) {
 			r.Delete("/role/{assignmentId}", h.revokeRole)
 
 			r.Get("/role/resolve/{userId}", h.resolveRoles)
+
+			for _, ext := range extensions {
+				ext(r)
+			}
 		})
 	})
 }

@@ -68,14 +68,16 @@ func (m *Module) MountRoutes(r chi.Router) {
 	// so this handler is invoked with `r` already scoped under /sp3.
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
-		wsHandler.Mount(r)
+
+		// Document workspace-scoped routes (/sp3/workspace/{id}/document) are
+		// nested into the workspace handler's existing /{id} group via the
+		// extension callback to avoid a chi parallel-Route collision.
+		wsHandler.Mount(r, docHandler.MountWorkspaceScoped)
 		teamHandler.Mount(r)
 
-		// Document routes:
-		//   POST/GET /sp3/workspace/{id}/document     — workspace-scoped
-		//   GET/PATCH/DELETE /sp3/document/{id}       — by id
-		//   GET /sp3/document/{id}/revision[/{rid}]   — history
-		r.Route("/workspace/{id}", docHandler.MountWorkspaceScoped)
+		// Document by-id routes:
+		//   GET/PATCH/DELETE /sp3/document/{id}
+		//   GET /sp3/document/{id}/revision[/{rid}]
 		r.Route("/document/{id}", docHandler.MountDocumentRoutes)
 	})
 }
