@@ -119,40 +119,18 @@ test('sp3 document create + edit + autosave + revision', async ({ page }) => {
 });
 
 /**
- * Robust admin login: try both candidate passwords, rotate if must-change.
+ * Login as the dedicated E2E user (seeded via `go run ./cmd/seed-e2e`).
+ * Stable credentials, must_change_password=false — no rotation needed.
  */
 async function loginAsAdmin(page: Page) {
-  const candidates = ['changeme123', 'newpass123'];
-  let loggedIn = false;
-  let mustChange = false;
-  for (const pwd of candidates) {
-    const res = await page.request.post('/api/v1/auth/login', {
-      data: { username: 'admin', password: pwd },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false,
-    });
-    if (res.ok()) {
-      const body = await res.json();
-      const data = body.data ?? body;
-      mustChange = !!data.must_change_password;
-      loggedIn = true;
-      break;
-    }
-  }
-  if (!loggedIn) throw new Error('admin login failed with all candidate passwords');
-
-  if (mustChange) {
-    const rot = await page.request.post('/api/v1/auth/change-password', {
-      data: { current: 'changeme123', new: 'newpass123' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false,
-    });
-    if (!rot.ok()) throw new Error(`change-password failed: ${rot.status()}`);
-    const res = await page.request.post('/api/v1/auth/login', {
-      data: { username: 'admin', password: 'newpass123' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false,
-    });
-    if (!res.ok()) throw new Error('post-rotation login failed');
+  const res = await page.request.post('/api/v1/auth/login', {
+    data: { username: 'e2e_admin', password: 'e2epass123' },
+    headers: { 'Content-Type': 'application/json' },
+    failOnStatusCode: false,
+  });
+  if (!res.ok()) {
+    throw new Error(
+      `e2e_admin login failed (${res.status()}). Run: go run ./cmd/seed-e2e`,
+    );
   }
 }
