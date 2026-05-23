@@ -50,3 +50,18 @@ dev-full: db-up web-embed
 # (use `make web-embed` + `make dev` first, or `make dev-full`).
 e2e:
 	cd web && npm run test:e2e
+
+.PHONY: collab-build collab-up collab-down dev-collab
+
+collab-build:
+	docker compose build collab
+
+collab-up: db-up
+	docker compose up -d collab
+
+collab-down:
+	docker compose stop collab
+
+# Like `dev` but also brings up the collab service so editor pages can connect.
+dev-collab: db-up collab-up
+	go run ./cmd/server
