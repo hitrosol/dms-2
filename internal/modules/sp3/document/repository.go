@@ -58,6 +58,58 @@ func (r *Repository) Get(ctx context.Context, id int64) (*Document, error) {
 	return &doc, nil
 }
 
+// TryIncrementEditorCount atomically increments active_editor_count if it's
+// below MaxConcurrentEditors. Returns (newCount, true) on success, (count, false)
+// if the quota is already met. SELECT FOR UPDATE serializes concurrent attempts.
+func (r *Repository) TryIncrementEditorCount(ctx context.Context, docID int64) (int, bool, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil { return 0, false, fmt.Errorf("begin: %w", err) }
+	defer tx.Rollback(ctx)
+
+	var current int
+	err = tx.QueryRow(ctx,
+		`SELECT active_editor_count FROM sp3_document WHERE id = $1 FOR UPDATE`,
+		docID).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return 0, false, ErrNotFound
+	}
+	if err != nil { return 0, false, fmt.Errorf("select for update: %w", err) }
+
+	if current >= MaxConcurrentEditors {
+		return current, false, tx.Commit(ctx)
+	}
+
+	var newCount int
+	err = tx.QueryRow(ctx,
+		`UPDATE sp3_document SET active_editor_count = active_editor_count + 1
+		 WHERE id = $1 RETURNING active_editor_count`,
+		docID).Scan(&newCount)
+	if err != nil { return 0, false, fmt.Errorf("increment: %w", err) }
+
+	return newCount, true, tx.Commit(ctx)
+}
+
+// DecrementEditorCount lowers the count by 1, never going below zero.
+// Idempotent at zero — safe to call from disconnect handlers that may double-fire.
+func (r *Repository) DecrementEditorCount(ctx context.Context, docID int64) error {
+	_, err := r.db.Exec(ctx,
+		`UPDATE sp3_document SET active_editor_count = GREATEST(active_editor_count - 1, 0)
+		 WHERE id = $1`, docID)
+	if err != nil { return fmt.Errorf("decrement: %w", err) }
+	return nil
+}
+
+// ResetEditorCount is called by the heartbeat reconciler to recover from
+// orphaned counts after a Hocuspocus crash. Sets count to the supplied value.
+func (r *Repository) ResetEditorCount(ctx context.Context, docID int64, count int) error {
+	if count < 0 { count = 0 }
+	if count > MaxConcurrentEditors { count = MaxConcurrentEditors }
+	_, err := r.db.Exec(ctx,
+		`UPDATE sp3_document SET active_editor_count = $2 WHERE id = $1`,
+		docID, count)
+	return err
+}
+
 // ListForWorkspace returns non-archived documents for the workspace,
 // ordered by updated_at DESC.
 func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([]*Document, error) {
