@@ -1,5 +1,6 @@
 import { Routes, Route } from 'react-router-dom';
-import { Landing, Home, Settings, DocumentPlaceholder, WorkspaceNew } from './workspaces/route';
+import { Landing, Home, Settings, WorkspaceNew } from './workspaces/route';
+import { DocumentEditor } from './documents/DocumentEditor';
 
 export default function Sp3Module() {
   return (
@@ -8,7 +9,7 @@ export default function Sp3Module() {
       <Route path="workspaces/new" element={<WorkspaceNew />} />
       <Route path="workspaces/:id" element={<Home />} />
       <Route path="workspaces/:id/settings" element={<Settings />} />
-      <Route path="workspaces/:id/doc/:docId" element={<DocumentPlaceholder />} />
+      <Route path="workspaces/:id/doc/:docId" element={<DocumentEditor />} />
     </Routes>
   );
 }
