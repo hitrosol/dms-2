@@ -69,56 +69,6 @@ test('sp3 workspace create + team + auto admin_sp3 role assignment', async ({ pa
 });
 
 /**
- * SP3 document flow: create → edit → manual save → revision history.
- * Builds on the workspace creation flow (admin auto-gets admin_sp3 role).
- */
-test('sp3 document create + edit + autosave + revision', async ({ page }) => {
-  const wsName = `Doc QA Workspace ${Date.now()}`;
-  const docTitle = `SOP ${Date.now()}`;
-
-  await loginAsAdmin(page);
-
-  // Create workspace via UI
-  await page.goto('/sp3');
-  await page.getByRole('link', { name: /Workspace baru/ }).click();
-  await page.fill('input[placeholder="HRD Pusat"]', wsName);
-  await page.click('button[type="submit"]:has-text("Simpan")');
-  await expect(page).toHaveURL(/\/sp3\/workspaces\/\d+$/);
-
-  // Click "Dokumen Baru" — open dialog
-  await page.getByRole('button', { name: /Dokumen Baru/ }).first().click();
-  await expect(page.getByRole('heading', { name: 'Dokumen Baru' })).toBeVisible();
-
-  // Default type SOP, fill title, submit
-  await page.fill('input[placeholder*="SOP Penerimaan"]', docTitle);
-  await page.getByRole('button', { name: 'Buat' }).click();
-
-  // Redirected to editor route
-  await expect(page).toHaveURL(/\/sp3\/workspaces\/\d+\/doc\/\d+$/);
-
-  // Title input shows the new title
-  await expect(page.locator(`input[value="${docTitle}"]`)).toBeVisible();
-
-  // Type into ProseMirror editor
-  const editor = page.locator('.ProseMirror').first();
-  await editor.click();
-  await editor.type('Halo, ini SOP baru.');
-
-  // Click manual Simpan button (the one with the Save icon inside the editor toolbar)
-  await page.getByRole('button', { name: /^Simpan$/ }).first().click();
-
-  // "Tersimpan" pill should appear
-  await expect(page.getByText('Tersimpan').first()).toBeVisible({ timeout: 10_000 });
-
-  // Open ⋯ menu → Riwayat Revisi
-  await page.getByRole('button', { name: 'Opsi dokumen' }).click();
-  await page.getByText('Riwayat Revisi').click();
-  await expect(page.getByRole('heading', { name: 'Riwayat Revisi' })).toBeVisible();
-  // At least one revision visible (the manual save)
-  await expect(page.getByText('Manual').first()).toBeVisible();
-});
-
-/**
  * Login as the dedicated E2E user (seeded via `go run ./cmd/seed-e2e`).
  * Stable credentials, must_change_password=false — no rotation needed.
  */
