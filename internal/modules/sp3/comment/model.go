@@ -2,6 +2,15 @@ package comment
 
 import "time"
 
+// Reaction is the aggregated view over `sp3_comment_reaction` for one (comment,
+// emoji): how many users picked it, and whether the requesting user is among
+// them so the UI can highlight self-reactions.
+type Reaction struct {
+	Emoji       string `json:"emoji"`
+	Count       int    `json:"count"`
+	ReactedByMe bool   `json:"reacted_by_me"`
+}
+
 // Comment is the persistence + API shape. ListItem nests Replies for top-level
 // rows; Replies stays nil/empty when this row is itself a reply.
 type Comment struct {
@@ -18,7 +27,14 @@ type Comment struct {
 	EditedAt       *time.Time `json:"edited_at,omitempty"`
 	DeletedAt      *time.Time `json:"deleted_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
+	Reactions      []Reaction `json:"reactions"`
 	Replies        []Comment  `json:"replies,omitempty"`
+}
+
+// AllowedEmojis is the closed set the API accepts. Kept small to avoid emoji
+// creep; expand only if real user feedback warrants.
+var AllowedEmojis = map[string]bool{
+	"👍": true, "❤️": true, "😄": true, "🎉": true, "😕": true, "👀": true,
 }
 
 type CreateInput struct {

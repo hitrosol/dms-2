@@ -23,3 +23,10 @@ export async function deleteComment(commentId: number, opts?: { hard?: boolean }
   const qs = opts?.hard ? '?hard=true' : '';
   await api<void>(`/sp3/comment/${commentId}${qs}`, { method: 'DELETE' });
 }
+
+export async function toggleReaction(commentId: number, emoji: string): Promise<{ added: boolean }> {
+  return api<{ added: boolean }>(`/sp3/comment/${commentId}/reaction`, {
+    method: 'POST',
+    body: JSON.stringify({ emoji }),
+  });
+}

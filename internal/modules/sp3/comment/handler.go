@@ -30,6 +30,7 @@ func (h *Handler) MountCommentScoped(r chi.Router) {
 	r.Route("/comment/{cid}", func(rr chi.Router) {
 		rr.Patch("/", h.update)
 		rr.Delete("/", h.del)
+		rr.Post("/reaction", h.toggleReaction)
 	})
 }
 
@@ -91,6 +92,22 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.Update(r.Context(), cid, uid, in)
 	if err != nil { mapErr(w, r, err); return }
 	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) toggleReaction(w http.ResponseWriter, r *http.Request) {
+	cid, err := cidParam(r)
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid comment id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	var in struct {
+		Emoji string `json:"emoji"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid json")); return
+	}
+	added, err := h.svc.ToggleReaction(r.Context(), cid, uid, in.Emoji)
+	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, map[string]bool{"added": added})
 }
 
 func (h *Handler) del(w http.ResponseWriter, r *http.Request) {

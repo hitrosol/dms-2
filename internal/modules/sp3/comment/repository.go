@@ -3,6 +3,7 @@ package comment
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -116,27 +117,48 @@ func (r *Repository) SetResolved(ctx context.Context, id, userID int64, resolved
 
 // ListByDoc returns every non-hard-deleted comment for the document with
 // replies nested under their parent. Top-level rows sorted by created_at DESC;
-// replies under each parent sorted ASC.
-func (r *Repository) ListByDoc(ctx context.Context, docID int64) ([]Comment, error) {
+// replies under each parent sorted ASC. Each row carries an aggregated
+// reactions array (count + reacted_by_me from the caller's perspective).
+func (r *Repository) ListByDoc(ctx context.Context, docID, viewerID int64) ([]Comment, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT `+baseSelectCols+`
+		SELECT `+baseSelectCols+`,
+		  COALESCE((
+		    SELECT json_agg(t ORDER BY t.first_at)
+		    FROM (
+		      SELECT emoji,
+		             COUNT(*)::int AS count,
+		             bool_or(user_id = $2) AS reacted_by_me,
+		             MIN(created_at) AS first_at
+		      FROM sp3_comment_reaction
+		      WHERE comment_id = c.id
+		      GROUP BY emoji
+		    ) t
+		  ), '[]'::json) AS reactions
 		FROM sp3_comment c JOIN core_user u ON u.id = c.author_id
 		WHERE c.document_id = $1
 		ORDER BY (c.parent_id IS NULL) DESC, c.parent_id NULLS FIRST,
 		         CASE WHEN c.parent_id IS NULL THEN c.created_at END DESC,
 		         CASE WHEN c.parent_id IS NOT NULL THEN c.created_at END ASC`,
-		docID)
+		docID, viewerID)
 	if err != nil { return nil, fmt.Errorf("list comments: %w", err) }
 	defer rows.Close()
 
 	all := []Comment{}
 	for rows.Next() {
 		var c Comment
+		var reactionsJSON []byte
 		if err := rows.Scan(&c.ID, &c.DocumentID, &c.ParentID, &c.AnchorID, &c.AnchorQuote,
 			&c.AuthorID, &c.AuthorUsername,
-			&c.Body, &c.ResolvedAt, &c.ResolvedBy, &c.EditedAt, &c.DeletedAt, &c.CreatedAt); err != nil {
+			&c.Body, &c.ResolvedAt, &c.ResolvedBy, &c.EditedAt, &c.DeletedAt, &c.CreatedAt,
+			&reactionsJSON); err != nil {
 			return nil, err
 		}
+		// The aggregation always returns at least '[]'; unmarshal is safe.
+		var rx []Reaction
+		if err := json.Unmarshal(reactionsJSON, &rx); err != nil {
+			return nil, fmt.Errorf("unmarshal reactions: %w", err)
+		}
+		c.Reactions = rx
 		all = append(all, c)
 	}
 	if err := rows.Err(); err != nil { return nil, err }
@@ -156,7 +178,39 @@ func (r *Repository) ListByDoc(ctx context.Context, docID int64) ([]Comment, err
 			tops[i].Replies = append(tops[i].Replies, c)
 		}
 	}
-	// Sort tops newest first (already ordered by SQL, but re-sort to be safe
-	// since the GROUP BY didn't strictly guarantee ordering of all tops first).
 	return tops, nil
+}
+
+// ToggleReaction adds (emoji,user) on this comment if absent, removes it if
+// present. Returns the new state (added=true means it now exists).
+func (r *Repository) ToggleReaction(ctx context.Context, commentID, userID int64, emoji string) (bool, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil { return false, fmt.Errorf("toggle reaction begin: %w", err) }
+	defer tx.Rollback(ctx)
+
+	var exists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM sp3_comment_reaction
+			WHERE comment_id = $1 AND user_id = $2 AND emoji = $3
+		)`, commentID, userID, emoji).Scan(&exists); err != nil {
+		return false, fmt.Errorf("toggle reaction check: %w", err)
+	}
+
+	if exists {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM sp3_comment_reaction
+			 WHERE comment_id = $1 AND user_id = $2 AND emoji = $3`,
+			commentID, userID, emoji); err != nil {
+			return false, fmt.Errorf("toggle reaction remove: %w", err)
+		}
+		return false, tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO sp3_comment_reaction (comment_id, user_id, emoji)
+		 VALUES ($1, $2, $3)`,
+		commentID, userID, emoji); err != nil {
+		return false, fmt.Errorf("toggle reaction add: %w", err)
+	}
+	return true, tx.Commit(ctx)
 }

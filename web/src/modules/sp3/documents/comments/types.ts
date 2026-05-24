@@ -1,3 +1,9 @@
+export interface Reaction {
+  emoji: string;
+  count: number;
+  reacted_by_me: boolean;
+}
+
 export interface Comment {
   id: number;
   document_id: number;
@@ -12,8 +18,12 @@ export interface Comment {
   edited_at: string | null;
   deleted_at: string | null;
   created_at: string;
+  reactions: Reaction[];
   replies?: Comment[];
 }
+
+export const ALLOWED_EMOJIS = ['👍', '❤️', '😄', '🎉', '😕', '👀'] as const;
+export type AllowedEmoji = typeof ALLOWED_EMOJIS[number];
 
 export interface CreateCommentInput {
   anchor_id?: string;

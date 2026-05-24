@@ -4,9 +4,11 @@ import { Button } from '@/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
-import { listComments, createComment, updateComment, deleteComment } from '@/api/sp3-comment';
+import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
+import { listComments, createComment, updateComment, deleteComment, toggleReaction } from '@/api/sp3-comment';
 import type { Comment } from './types';
-import { X, Check, Undo2, MoreVertical } from 'lucide-react';
+import { ALLOWED_EMOJIS } from './types';
+import { X, Check, Undo2, MoreVertical, Pencil, Trash2, SmilePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const dateTimeFmt = new Intl.DateTimeFormat('id-ID', {
@@ -55,6 +57,10 @@ export function CommentsPanel({ open, onClose, docId, currentUserId, canWrite, o
     mutationFn: (cid: number) => deleteComment(cid),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-comments', docId] }),
   });
+  const react = useMutation({
+    mutationFn: ({ cid, emoji }: { cid: number; emoji: string }) => toggleReaction(cid, emoji),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-comments', docId] }),
+  });
 
   if (!open) return null;
 
@@ -88,7 +94,7 @@ export function CommentsPanel({ open, onClose, docId, currentUserId, canWrite, o
             key={c.id} c={c}
             currentUserId={currentUserId} canWrite={canWrite}
             onSelectAnchor={onSelectAnchor} isAnchorAlive={isAnchorAlive}
-            post={post} setBody={setBody} setResolved={setResolved} del={del}
+            post={post} setBody={setBody} setResolved={setResolved} del={del} react={react}
           />
         ))}
         {resolved.length > 0 && (
@@ -102,7 +108,7 @@ export function CommentsPanel({ open, onClose, docId, currentUserId, canWrite, o
                   key={c.id} c={c}
                   currentUserId={currentUserId} canWrite={canWrite}
                   onSelectAnchor={onSelectAnchor} isAnchorAlive={isAnchorAlive}
-                  post={post} setBody={setBody} setResolved={setResolved} del={del}
+                  post={post} setBody={setBody} setResolved={setResolved} del={del} react={react}
                 />
               ))}
             </div>
@@ -123,9 +129,10 @@ interface ThreadProps {
   setBody: UseMutationResult<Comment, Error, { cid: number; body: string }>;
   setResolved: UseMutationResult<Comment, Error, { cid: number; resolved: boolean }>;
   del: UseMutationResult<void, Error, number>;
+  react: UseMutationResult<{ added: boolean }, Error, { cid: number; emoji: string }>;
 }
 
-function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, post, setBody, setResolved, del }: ThreadProps) {
+function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, post, setBody, setResolved, del, react }: ThreadProps) {
   const [reply, setReply] = useState('');
   const orphan = c.anchor_id != null && isAnchorAlive ? !isAnchorAlive(c.anchor_id) : false;
 
@@ -135,6 +142,31 @@ function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, pos
     post.mutate({ parent_id: c.id, body: v });
     setReply('');
   };
+
+  // Top-level resolve toggle lives in the thread header (header == the top
+  // CommentRow). Pass it down via an extra prop to the CommentRow when this
+  // row is the thread root.
+  const resolveAction = canWrite ? (
+    !c.resolved_at ? (
+      <Button
+        size="sm" variant="ghost"
+        onClick={() => setResolved.mutate({ cid: c.id, resolved: true })}
+        title="Tandai selesai"
+        className="h-7 w-7 p-0"
+      >
+        <Check className="h-4 w-4" />
+      </Button>
+    ) : (
+      <Button
+        size="sm" variant="ghost"
+        onClick={() => setResolved.mutate({ cid: c.id, resolved: false })}
+        title="Buka kembali"
+        className="h-7 w-7 p-0"
+      >
+        <Undo2 className="h-4 w-4" />
+      </Button>
+    )
+  ) : null;
 
   return (
     <div
@@ -155,10 +187,10 @@ function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, pos
           {orphan && '⚠ '} "{c.anchor_quote}"
         </button>
       )}
-      <CommentRow row={c} currentUserId={currentUserId} setBody={setBody} del={del} />
+      <CommentRow row={c} currentUserId={currentUserId} setBody={setBody} del={del} react={react} headerAction={resolveAction} />
       {(c.replies ?? []).map((r) => (
         <div key={r.id} className="ml-4 border-l pl-3">
-          <CommentRow row={r} currentUserId={currentUserId} setBody={setBody} del={del} />
+          <CommentRow row={r} currentUserId={currentUserId} setBody={setBody} del={del} react={react} />
         </div>
       ))}
       <div className="flex items-center gap-2">
@@ -169,34 +201,19 @@ function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, pos
           placeholder="Balas…"
           className="flex-1 text-sm px-2 py-1 border rounded bg-background"
         />
-        {canWrite && !c.resolved_at && (
-          <Button
-            size="sm" variant="ghost"
-            onClick={() => setResolved.mutate({ cid: c.id, resolved: true })}
-            title="Tandai selesai"
-          >
-            <Check className="h-4 w-4" />
-          </Button>
-        )}
-        {canWrite && c.resolved_at && (
-          <Button
-            size="sm" variant="ghost"
-            onClick={() => setResolved.mutate({ cid: c.id, resolved: false })}
-            title="Buka kembali"
-          >
-            <Undo2 className="h-4 w-4" />
-          </Button>
-        )}
       </div>
     </div>
   );
 }
 
-function CommentRow({ row, currentUserId, setBody, del }: {
+function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
   row: Comment;
   currentUserId: number;
   setBody: UseMutationResult<Comment, Error, { cid: number; body: string }>;
   del: UseMutationResult<void, Error, number>;
+  react: UseMutationResult<{ added: boolean }, Error, { cid: number; emoji: string }>;
+  /** Rendered next to the kebab — used for the top-level resolve toggle. */
+  headerAction?: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(row.body);
@@ -247,28 +264,91 @@ function CommentRow({ row, currentUserId, setBody, del }: {
         <div className={cn('text-sm whitespace-pre-wrap break-words', deleted && 'italic text-muted-foreground')}>
           {row.body}
         </div>
+        {!deleted && (
+          <ReactionsRow row={row} react={react} />
+        )}
       </div>
-      {mine && !deleted && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost" size="icon"
-              className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
-              aria-label="Aksi komentar"
+      <div className="flex items-center gap-0.5 shrink-0">
+        {headerAction}
+        {mine && !deleted && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost" size="icon"
+                className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+                aria-label="Aksi komentar"
+              >
+                <MoreVertical className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => { setDraft(row.body); setEditing(true); }}>
+                <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => del.mutate(row.id)} className="text-destructive focus:text-destructive">
+                <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReactionsRow({ row, react }: {
+  row: Comment;
+  react: UseMutationResult<{ added: boolean }, Error, { cid: number; emoji: string }>;
+}) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const has = (e: string) => row.reactions.find((r) => r.emoji === e);
+  return (
+    <div className="flex flex-wrap items-center gap-1 mt-1.5">
+      {row.reactions.map((r) => (
+        <button
+          key={r.emoji}
+          onClick={() => react.mutate({ cid: row.id, emoji: r.emoji })}
+          className={cn(
+            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs transition-colors',
+            r.reacted_by_me
+              ? 'bg-primary/10 border-primary/30 text-foreground'
+              : 'bg-muted/40 border-transparent hover:bg-muted',
+          )}
+          title={r.reacted_by_me ? 'Klik untuk batalkan reaksi' : 'Klik untuk reaksi'}
+        >
+          <span>{r.emoji}</span>
+          <span className="tabular-nums">{r.count}</span>
+        </button>
+      ))}
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger asChild>
+          <button
+            className="inline-flex items-center justify-center h-6 w-6 rounded-full text-muted-foreground hover:bg-muted opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+            aria-label="Tambah reaksi"
+            title="Tambah reaksi"
+          >
+            <SmilePlus className="h-3.5 w-3.5" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-1 flex gap-0.5">
+          {ALLOWED_EMOJIS.map((e) => (
+            <button
+              key={e}
+              onClick={() => {
+                react.mutate({ cid: row.id, emoji: e });
+                setPickerOpen(false);
+              }}
+              className={cn(
+                'h-8 w-8 rounded hover:bg-muted text-lg leading-none flex items-center justify-center',
+                has(e)?.reacted_by_me && 'bg-primary/10',
+              )}
+              title={e}
             >
-              <MoreVertical className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => { setDraft(row.body); setEditing(true); }}>
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => del.mutate(row.id)}>
-              Hapus
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+              {e}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

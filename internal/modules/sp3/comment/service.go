@@ -72,7 +72,17 @@ func (s *Service) Create(ctx context.Context, docID, userID int64, in CreateInpu
 
 func (s *Service) List(ctx context.Context, docID, userID int64) ([]Comment, error) {
 	if _, _, err := s.requireCommenter(ctx, docID, userID); err != nil { return nil, err }
-	return s.repo.ListByDoc(ctx, docID)
+	return s.repo.ListByDoc(ctx, docID, userID)
+}
+
+// ToggleReaction is permission-gated by requireCommenter on the comment's doc;
+// emoji must be in AllowedEmojis. Returns whether the reaction is now present.
+func (s *Service) ToggleReaction(ctx context.Context, commentID, userID int64, emoji string) (bool, error) {
+	if !AllowedEmojis[emoji] { return false, fmt.Errorf("%w: emoji not allowed", ErrInvalidInput) }
+	c, err := s.repo.Get(ctx, commentID)
+	if err != nil { return false, err }
+	if _, _, err := s.requireCommenter(ctx, c.DocumentID, userID); err != nil { return false, err }
+	return s.repo.ToggleReaction(ctx, commentID, userID, emoji)
 }
 
 func (s *Service) Update(ctx context.Context, commentID, userID int64, in UpdateInput) (*Comment, error) {
