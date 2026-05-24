@@ -102,7 +102,7 @@ func (h *CollabHandler) resolveCookie(ctx context.Context, rawCookieHeader strin
 
 type releaseRequest struct {
 	DocID  int64 `json:"doc_id"`
-	UserID int64 `json:"user_id"` // for future audit logging; not used to look up
+	UserID int64 `json:"user_id"`
 }
 
 func (h *CollabHandler) release(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +111,7 @@ func (h *CollabHandler) release(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, apierror.BadRequest("invalid json"))
 		return
 	}
-	if err := h.svc.ReleaseCollabEditor(r.Context(), in.DocID); err != nil {
+	if err := h.svc.ReleaseCollabEditor(r.Context(), in.DocID, in.UserID); err != nil {
 		apierror.Write(w, r, err)
 		return
 	}
@@ -119,7 +119,7 @@ func (h *CollabHandler) release(w http.ResponseWriter, r *http.Request) {
 }
 
 type heartbeatRequest struct {
-	Counts map[int64]int `json:"counts"`
+	Sessions map[int64]map[int64]int `json:"sessions"`
 }
 
 func (h *CollabHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +128,7 @@ func (h *CollabHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, apierror.BadRequest("invalid json"))
 		return
 	}
-	if err := h.svc.ReconcileEditorCounts(r.Context(), in.Counts); err != nil {
+	if err := h.svc.ReconcileEditorSessions(r.Context(), in.Sessions); err != nil {
 		apierror.Write(w, r, err)
 		return
 	}

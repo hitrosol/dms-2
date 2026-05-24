@@ -12,23 +12,23 @@ var collabWriteRoles = map[string]bool{"drafter": true, "admin_sp3": true}
 // liveViewerRoles can connect read-only to see edits in real-time.
 var collabLiveViewerRoles = map[string]bool{"reviewer": true, "approver": true}
 
-// decideMode chooses the WS connection mode based on the user's effective
-// roles in the workspace and the current editor headcount.
+// permissionTier maps the user's effective roles to a coarse connection tier:
 //
-// Returns (mode, allowConnect). Mode is "editor" or "viewer" when allowed.
-// User-biasa (role "user" only) and non-members are denied entirely — they
-// must read via REST /published* endpoints instead.
-func decideMode(roles []string, currentEditorCount int) (mode string, allowConnect bool) {
+//   "writer" — may take an editor slot subject to quota
+//   "viewer" — limited to read-only live view
+//   ""       — denied; must read via REST /published* endpoints
+//
+// Whether a "writer" actually gets editor mode (vs falls back to viewer at
+// capacity) is decided downstream by ClaimEditorSlot, which deduplicates
+// per user — extra tabs from the same writer never consume a new slot.
+func permissionTier(roles []string) string {
 	if anyMatch(roles, collabWriteRoles) {
-		if currentEditorCount >= MaxConcurrentEditors {
-			return "viewer", true
-		}
-		return "editor", true
+		return "writer"
 	}
 	if anyMatch(roles, collabLiveViewerRoles) {
-		return "viewer", true
+		return "viewer"
 	}
-	return "", false
+	return ""
 }
 
 func anyMatch(roles []string, allowed map[string]bool) bool {

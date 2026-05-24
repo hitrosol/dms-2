@@ -62,93 +62,161 @@ func (r *Repository) Get(ctx context.Context, id int64) (*Document, error) {
 	return &doc, nil
 }
 
-// TryIncrementEditorCount atomically increments active_editor_count if it's
-// below MaxConcurrentEditors. Returns (newCount, true) on success, (count, false)
-// if the quota is already met. SELECT FOR UPDATE serializes concurrent attempts.
-func (r *Repository) TryIncrementEditorCount(ctx context.Context, docID int64) (int, bool, error) {
+// ClaimEditorSlot registers a connection for (docID, userID) atomically.
+// First connection from this user on the doc consumes one of the quota
+// slots; subsequent connections (extra tabs) only bump conn_count so the
+// same user never burns more than one slot.
+//
+// Returns ok=false when the user has no existing slot AND the doc is at
+// capacity — caller falls back to viewer mode.
+func (r *Repository) ClaimEditorSlot(ctx context.Context, docID, userID int64) (bool, error) {
 	tx, err := r.db.Begin(ctx)
-	if err != nil { return 0, false, fmt.Errorf("begin: %w", err) }
+	if err != nil { return false, fmt.Errorf("claim begin: %w", err) }
 	defer tx.Rollback(ctx)
 
-	var current int
+	var existing int
+	err = tx.QueryRow(ctx,
+		`SELECT conn_count FROM sp3_document_editor_session
+		 WHERE doc_id = $1 AND user_id = $2 FOR UPDATE`, docID, userID).Scan(&existing)
+	hasRow := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("claim select session: %w", err)
+	}
+
+	if hasRow {
+		if _, err := tx.Exec(ctx,
+			`UPDATE sp3_document_editor_session
+			   SET conn_count = conn_count + 1, last_seen_at = NOW()
+			 WHERE doc_id = $1 AND user_id = $2`, docID, userID); err != nil {
+			return false, fmt.Errorf("claim bump: %w", err)
+		}
+		return true, tx.Commit(ctx)
+	}
+
+	// New user on this doc — must consume a quota slot.
+	var count int
 	err = tx.QueryRow(ctx,
 		`SELECT active_editor_count FROM sp3_document WHERE id = $1 FOR UPDATE`,
-		docID).Scan(&current)
+		docID).Scan(&count)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
-		return 0, false, ErrNotFound
+		return false, ErrNotFound
 	}
-	if err != nil { return 0, false, fmt.Errorf("select for update: %w", err) }
+	if err != nil { return false, fmt.Errorf("claim select doc: %w", err) }
 
-	if current >= MaxConcurrentEditors {
-		return current, false, tx.Commit(ctx)
+	if count >= MaxConcurrentEditors {
+		return false, tx.Commit(ctx)
 	}
 
-	var newCount int
-	err = tx.QueryRow(ctx,
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO sp3_document_editor_session (doc_id, user_id) VALUES ($1, $2)`,
+		docID, userID); err != nil {
+		return false, fmt.Errorf("claim insert session: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
 		`UPDATE sp3_document SET active_editor_count = active_editor_count + 1
-		 WHERE id = $1 RETURNING active_editor_count`,
-		docID).Scan(&newCount)
-	if err != nil { return 0, false, fmt.Errorf("increment: %w", err) }
-
-	return newCount, true, tx.Commit(ctx)
+		 WHERE id = $1`, docID); err != nil {
+		return false, fmt.Errorf("claim incr counter: %w", err)
+	}
+	return true, tx.Commit(ctx)
 }
 
-// DecrementEditorCount lowers the count by 1, never going below zero.
-// Idempotent at zero — safe to call from disconnect handlers that may double-fire.
-func (r *Repository) DecrementEditorCount(ctx context.Context, docID int64) error {
-	_, err := r.db.Exec(ctx,
+// ReleaseEditorSlot drops one of the user's connections to the doc. Only
+// when the user's last connection closes is the quota slot freed.
+// Idempotent — no row, no error.
+func (r *Repository) ReleaseEditorSlot(ctx context.Context, docID, userID int64) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil { return fmt.Errorf("release begin: %w", err) }
+	defer tx.Rollback(ctx)
+
+	var conn int
+	err = tx.QueryRow(ctx,
+		`SELECT conn_count FROM sp3_document_editor_session
+		 WHERE doc_id = $1 AND user_id = $2 FOR UPDATE`, docID, userID).Scan(&conn)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return tx.Commit(ctx)
+	}
+	if err != nil { return fmt.Errorf("release select: %w", err) }
+
+	if conn > 1 {
+		if _, err := tx.Exec(ctx,
+			`UPDATE sp3_document_editor_session
+			   SET conn_count = conn_count - 1, last_seen_at = NOW()
+			 WHERE doc_id = $1 AND user_id = $2`, docID, userID); err != nil {
+			return fmt.Errorf("release decr: %w", err)
+		}
+		return tx.Commit(ctx)
+	}
+
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM sp3_document_editor_session WHERE doc_id = $1 AND user_id = $2`,
+		docID, userID); err != nil {
+		return fmt.Errorf("release delete: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
 		`UPDATE sp3_document SET active_editor_count = GREATEST(active_editor_count - 1, 0)
-		 WHERE id = $1`, docID)
-	if err != nil { return fmt.Errorf("decrement: %w", err) }
-	return nil
+		 WHERE id = $1`, docID); err != nil {
+		return fmt.Errorf("release decr counter: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
-// ResetEditorCount is called by the heartbeat reconciler to recover from
-// orphaned counts after a Hocuspocus crash. Sets count to the supplied value.
-func (r *Repository) ResetEditorCount(ctx context.Context, docID int64, count int) error {
-	if count < 0 { count = 0 }
-	if count > MaxConcurrentEditors { count = MaxConcurrentEditors }
-	_, err := r.db.Exec(ctx,
-		`UPDATE sp3_document SET active_editor_count = $2 WHERE id = $1`,
-		docID, count)
-	return err
-}
-
-// ReconcileEditorCounts applies an authoritative snapshot from Hocuspocus:
-// docs in `counts` get their value set; every other doc with a non-zero
-// counter is zeroed. This recovers from sidecar restarts (where in-memory
-// tracking was lost) and from missed onDisconnect calls.
+// ReconcileEditorSessions applies the sidecar's authoritative snapshot:
+// sessions[docID][userID] = connCount. Anything not present (whole doc or
+// individual user) is purged and its counter zeroed.
 //
-// Single-sidecar assumption: caller is the only source of truth. If we ever
-// scale to multiple Hocuspocus instances, this must change.
-func (r *Repository) ReconcileEditorCounts(ctx context.Context, counts map[int64]int) error {
+// Single-sidecar assumption: caller is the only source of truth.
+func (r *Repository) ReconcileEditorSessions(ctx context.Context, sessions map[int64]map[int64]int) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil { return fmt.Errorf("reconcile begin: %w", err) }
 	defer tx.Rollback(ctx)
 
-	keepIDs := make([]int64, 0, len(counts))
-	for id := range counts { keepIDs = append(keepIDs, id) }
+	docIDs := make([]int64, 0, len(sessions))
+	for id := range sessions { docIDs = append(docIDs, id) }
+
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM sp3_document_editor_session
+		 WHERE doc_id != ALL($1::bigint[])`, docIDs); err != nil {
+		return fmt.Errorf("reconcile delete docs: %w", err)
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE sp3_document SET active_editor_count = 0
-		 WHERE active_editor_count > 0 AND id != ALL($1::bigint[])`,
-		keepIDs); err != nil {
-		return fmt.Errorf("reconcile zero: %w", err)
+		 WHERE active_editor_count > 0 AND id != ALL($1::bigint[])`, docIDs); err != nil {
+		return fmt.Errorf("reconcile zero counters: %w", err)
 	}
 
-	for docID, count := range counts {
-		if count < 0 { count = 0 }
-		if count > MaxConcurrentEditors { count = MaxConcurrentEditors }
+	for docID, userMap := range sessions {
+		userIDs := make([]int64, 0, len(userMap))
+		for uid := range userMap { userIDs = append(userIDs, uid) }
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM sp3_document_editor_session
+			 WHERE doc_id = $1 AND user_id != ALL($2::bigint[])`, docID, userIDs); err != nil {
+			return fmt.Errorf("reconcile delete users: %w", err)
+		}
+		for uid, count := range userMap {
+			if count < 1 { count = 1 }
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO sp3_document_editor_session (doc_id, user_id, conn_count, last_seen_at)
+				VALUES ($1, $2, $3, NOW())
+				ON CONFLICT (doc_id, user_id)
+				DO UPDATE SET conn_count = EXCLUDED.conn_count, last_seen_at = NOW()
+			`, docID, uid, count); err != nil {
+				return fmt.Errorf("reconcile upsert session: %w", err)
+			}
+		}
+		unique := len(userIDs)
+		if unique > MaxConcurrentEditors { unique = MaxConcurrentEditors }
 		if _, err := tx.Exec(ctx,
 			`UPDATE sp3_document SET active_editor_count = $2 WHERE id = $1`,
-			docID, count); err != nil {
-			return fmt.Errorf("reconcile set: %w", err)
+			docID, unique); err != nil {
+			return fmt.Errorf("reconcile set counter: %w", err)
 		}
 	}
 	return tx.Commit(ctx)
 }
 
 // GetEditorCount returns the current active editor count for a document.
-// Used as a fast read before attempting the atomic increment.
+// Useful for tests and admin tooling — the verify path goes through
+// ClaimEditorSlot, not this read-then-write pattern.
 func (r *Repository) GetEditorCount(ctx context.Context, docID int64) (int, error) {
 	var n int
 	err := r.db.QueryRow(ctx,

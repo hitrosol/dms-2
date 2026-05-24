@@ -181,6 +181,9 @@ type CollabVerification struct {
 // VerifyCollabConnection runs Hocuspocus's session+permission verification
 // flow. Returns the verification payload OR a typed error mapped by the
 // handler to HTTP status (401/403/404).
+//
+// Quota semantics: one slot per unique user, not per connection. A user
+// opening the same doc in multiple tabs reuses their existing slot.
 func (s *Service) VerifyCollabConnection(ctx context.Context, docID, userID int64, displayName string) (*CollabVerification, error) {
 	doc, err := s.repo.Get(ctx, docID)
 	if err != nil { return nil, err }
@@ -188,20 +191,20 @@ func (s *Service) VerifyCollabConnection(ctx context.Context, docID, userID int6
 	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
 	if err != nil { return nil, err }
 
-	current, err := s.repo.GetEditorCount(ctx, docID)
-	if err != nil { return nil, err }
-
-	mode, allow := decideMode(rr.Roles, current)
-	if !allow { return nil, ErrForbidden }
-
-	if mode == "editor" {
-		// Atomic check-and-increment — race-safe under SELECT FOR UPDATE.
-		_, ok, err := s.repo.TryIncrementEditorCount(ctx, docID)
+	var mode string
+	switch permissionTier(rr.Roles) {
+	case "writer":
+		ok, err := s.repo.ClaimEditorSlot(ctx, docID, userID)
 		if err != nil { return nil, err }
-		if !ok {
-			// Race: someone took the last slot between GetEditorCount and increment.
+		if ok {
+			mode = "editor"
+		} else {
 			mode = "viewer"
 		}
+	case "viewer":
+		mode = "viewer"
+	default:
+		return nil, ErrForbidden
 	}
 
 	return &CollabVerification{
@@ -212,18 +215,18 @@ func (s *Service) VerifyCollabConnection(ctx context.Context, docID, userID int6
 	}, nil
 }
 
-// ReleaseCollabEditor decrements the editor count for the document.
-// Idempotent — no error if count is already zero.
-func (s *Service) ReleaseCollabEditor(ctx context.Context, docID int64) error {
-	return s.repo.DecrementEditorCount(ctx, docID)
+// ReleaseCollabEditor drops one connection for (docID, userID). The user
+// keeps their slot until their last tab disconnects.
+func (s *Service) ReleaseCollabEditor(ctx context.Context, docID, userID int64) error {
+	return s.repo.ReleaseEditorSlot(ctx, docID, userID)
 }
 
-// ReconcileEditorCounts is called by the periodic heartbeat from Hocuspocus
-// with the authoritative list of active editor sessions per document. Docs
-// missing from the map are zeroed; this recovers from sidecar restarts and
+// ReconcileEditorSessions is called by the periodic heartbeat from
+// Hocuspocus with the authoritative per-doc, per-user connection map.
+// Anything not present is purged. Recovers from sidecar restarts and
 // missed onDisconnect callbacks.
-func (s *Service) ReconcileEditorCounts(ctx context.Context, counts map[int64]int) error {
-	return s.repo.ReconcileEditorCounts(ctx, counts)
+func (s *Service) ReconcileEditorSessions(ctx context.Context, sessions map[int64]map[int64]int) error {
+	return s.repo.ReconcileEditorSessions(ctx, sessions)
 }
 
 // pickColor returns a deterministic hex color from a small palette indexed
