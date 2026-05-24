@@ -20,8 +20,11 @@ import (
 // for tests that only verify the snapshot row is persisted correctly.
 type fakeCodec struct{}
 
-func (fakeCodec) MaterializeToTipTapJSON(_ context.Context, _ int64, _ []byte) (json.RawMessage, error) {
-	return json.RawMessage(`{"type":"doc","content":[]}`), nil
+func (fakeCodec) Materialize(_ context.Context, _ int64, _ [][]byte) (*document.MaterializeDoc, error) {
+	return &document.MaterializeDoc{
+		MergedState: []byte{},
+		ContentJSON: json.RawMessage(`{"type":"doc","content":[]}`),
+	}, nil
 }
 
 // fakeRoles always returns a fixed set of roles for any user/workspace.

@@ -19,8 +19,12 @@ import (
 // Endpoint contract:
 //   POST <baseURL>/internal/materialize
 //   Headers: X-Internal-Token: <COLLAB_INTERNAL_TOKEN>
-//   Body:    { "doc_id": <int64>, "yjs_state": "<base64>" }
-//   Returns: 200 OK with { "content_json": <tiptap JSON> }
+//   Body:    { "doc_id": <int64>, "chunks": ["<base64>", ...] }
+//   Returns: 200 OK with { "content_json": <tiptap JSON>, "merged_state": "<base64>" }
+//
+// Chunks are the cache + per-update binaries in order — the endpoint
+// applies them sequentially via Y.applyUpdate (raw byte concatenation
+// would corrupt the stream since Yjs updates are varint-prefixed).
 type HTTPYjsCodec struct {
 	BaseURL string
 	Token   string
@@ -43,16 +47,28 @@ func NewHTTPYjsCodec() *HTTPYjsCodec {
 }
 
 type materializeRequest struct {
-	DocID    int64  `json:"doc_id"`
-	YjsState []byte `json:"yjs_state"` // marshals as base64 by Go default for []byte
+	DocID  int64    `json:"doc_id"`
+	Chunks [][]byte `json:"chunks"` // []byte marshals as base64; slice of []byte → JSON array of base64 strings
 }
 
 type materializeResponse struct {
 	ContentJSON json.RawMessage `json:"content_json"`
+	MergedState []byte          `json:"merged_state"` // single combined Yjs update, base64
 }
 
-func (c *HTTPYjsCodec) MaterializeToTipTapJSON(ctx context.Context, docID int64, yjsState []byte) (json.RawMessage, error) {
-	payload, err := json.Marshal(materializeRequest{DocID: docID, YjsState: yjsState})
+// MaterializeDoc is the structured result of a Hocuspocus materialize call:
+// a single merged Yjs state (safe to pass to Y.applyUpdate one-shot) plus
+// the TipTap-shaped JSON for read-only rendering / storage.
+type MaterializeDoc struct {
+	MergedState []byte
+	ContentJSON json.RawMessage
+}
+
+// Materialize sends the per-chunk Yjs state to Hocuspocus, which applies
+// each chunk sequentially into a fresh Y.Doc and returns both the merged
+// single update binary and the TipTap JSON representation.
+func (c *HTTPYjsCodec) Materialize(ctx context.Context, docID int64, chunks [][]byte) (*MaterializeDoc, error) {
+	payload, err := json.Marshal(materializeRequest{DocID: docID, Chunks: chunks})
 	if err != nil {
 		return nil, err
 	}
@@ -78,5 +94,5 @@ func (c *HTTPYjsCodec) MaterializeToTipTapJSON(ctx context.Context, docID int64,
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return nil, fmt.Errorf("decode materialize: %w", err)
 	}
-	return out.ContentJSON, nil
+	return &MaterializeDoc{MergedState: out.MergedState, ContentJSON: out.ContentJSON}, nil
 }

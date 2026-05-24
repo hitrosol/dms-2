@@ -2,7 +2,6 @@ package document
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -42,11 +41,13 @@ type RoleResolver interface {
 	WorkspaceExists(ctx context.Context, workspaceID int64) (bool, error)
 }
 
-// Materializer converts Yjs state binary into TipTap JSON. The HTTPYjsCodec
-// (in yjs_codec.go, Task 13) calls the Hocuspocus /internal/materialize
-// endpoint to do this; tests can supply a fake.
+// Materializer converts Yjs state chunks (cache + per-update binaries) into
+// a single merged update + TipTap JSON via the Hocuspocus sidecar — Yjs
+// updates are varint-prefixed messages that must be applied sequentially,
+// not byte-concatenated. The HTTPYjsCodec (yjs_codec.go) does the HTTP
+// roundtrip; tests can supply a fake.
 type Materializer interface {
-	MaterializeToTipTapJSON(ctx context.Context, docID int64, yjsState []byte) (json.RawMessage, error)
+	Materialize(ctx context.Context, docID int64, chunks [][]byte) (*MaterializeDoc, error)
 }
 
 type Service struct {
@@ -242,15 +243,22 @@ func pickColor(userID int64) string {
 }
 
 // GetForLoad returns metadata + the Yjs state needed to bootstrap the editor.
+// The cache+oplog chunks are merged via Hocuspocus into a single update so
+// the client can apply it with one Y.applyUpdate call.
 func (s *Service) GetForLoad(ctx context.Context, docID, userID int64) (*DocumentLoad, error) {
 	doc, err := s.repo.Get(ctx, docID)
 	if err != nil { return nil, err }
 	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
 		return nil, err
 	}
-	state, _, err := s.repo.LoadStateWithReplay(ctx, docID)
+	chunks, _, err := s.repo.LoadStateWithReplay(ctx, docID)
 	if err != nil { return nil, err }
-	return &DocumentLoad{Document: doc, YjsState: state}, nil
+	if len(chunks) == 0 {
+		return &DocumentLoad{Document: doc, YjsState: nil}, nil
+	}
+	mat, err := s.codec.Materialize(ctx, docID, chunks)
+	if err != nil { return nil, fmt.Errorf("materialize: %w", err) }
+	return &DocumentLoad{Document: doc, YjsState: mat.MergedState}, nil
 }
 
 func (s *Service) CreateSnapshot(ctx context.Context, docID, userID int64, in CreateSnapshotInput) (*Snapshot, error) {
@@ -263,15 +271,15 @@ func (s *Service) CreateSnapshot(ctx context.Context, docID, userID int64, in Cr
 	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
 		return nil, err
 	}
-	state, lastUpdateID, err := s.repo.LoadStateWithReplay(ctx, docID)
+	chunks, lastUpdateID, err := s.repo.LoadStateWithReplay(ctx, docID)
 	if err != nil { return nil, err }
 
-	contentJSON, err := s.codec.MaterializeToTipTapJSON(ctx, docID, state)
+	mat, err := s.codec.Materialize(ctx, docID, chunks)
 	if err != nil { return nil, fmt.Errorf("materialize: %w", err) }
 
 	return s.repo.CreateSnapshot(ctx, SnapshotInput{
 		DocumentID: docID, TakenBy: userID, Kind: in.Kind, Label: in.Label,
-		WorkflowStatus: doc.Status, YjsState: state, ContentJSON: contentJSON,
+		WorkflowStatus: doc.Status, YjsState: mat.MergedState, ContentJSON: mat.ContentJSON,
 		LastUpdateID: lastUpdateID,
 	})
 }

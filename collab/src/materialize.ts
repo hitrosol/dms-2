@@ -15,13 +15,27 @@ export function startMaterializeServer(port: number) {
     }
     try {
       const body = await readBody(req);
-      const { yjs_state } = JSON.parse(body);
-      const bytes = yjs_state ? Buffer.from(yjs_state, "base64") : Buffer.alloc(0);
+      const parsed = JSON.parse(body);
       const doc = new Y.Doc();
-      if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
+      // Preferred: chunks[] = each Yjs update binary, base64. They must be
+      // applied sequentially via Y.applyUpdate — Yjs updates are NOT byte-
+      // concatenable.
+      const chunks: string[] = Array.isArray(parsed.chunks) ? parsed.chunks : [];
+      for (const b64 of chunks) {
+        if (!b64) continue;
+        const bytes = Buffer.from(b64, "base64");
+        if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
+      }
+      // Backward-compat: legacy single-blob yjs_state (only valid when caller
+      // truly has a single merged update; do NOT pass raw cache+oplog concat).
+      if (parsed.yjs_state && chunks.length === 0) {
+        const bytes = Buffer.from(parsed.yjs_state, "base64");
+        if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
+      }
       const tiptap = tiptapJSONFromYjsXml(doc);
+      const merged = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ content_json: tiptap }));
+      res.end(JSON.stringify({ content_json: tiptap, merged_state: merged }));
     } catch (err: any) {
       console.error("materialize error", err);
       res.statusCode = 500; res.end(String(err?.message ?? err));

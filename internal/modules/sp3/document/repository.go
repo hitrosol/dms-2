@@ -180,12 +180,17 @@ func (r *Repository) Archive(ctx context.Context, id int64) error {
 	return nil
 }
 
-// LoadStateWithReplay returns the Yjs state for a document by concatenating
-// the cached state binary with every op-log update written after the cache
-// pointer. Returns (state, lastUpdateID, error). lastUpdateID is the highest
-// ID seen; nil when no updates were applied. The returned bytes can be
-// passed to Y.applyUpdate sequentially on the client.
-func (r *Repository) LoadStateWithReplay(ctx context.Context, docID int64) ([]byte, *int64, error) {
+// LoadStateWithReplay returns the Yjs state pieces for a document: the
+// cached state binary (if any) followed by every op-log update written
+// after the cache pointer, each as a separate chunk. Returns
+// (chunks, lastUpdateID, error). lastUpdateID is the highest ID seen;
+// nil when no updates were applied.
+//
+// IMPORTANT: chunks MUST be passed to Y.applyUpdate one at a time — Yjs
+// updates are varint-prefixed messages and cannot be byte-concatenated.
+// Callers send the slice to the Hocuspocus /internal/materialize endpoint
+// which applies them sequentially and returns the merged single update.
+func (r *Repository) LoadStateWithReplay(ctx context.Context, docID int64) ([][]byte, *int64, error) {
 	var cache []byte
 	var cachePtr sql.NullInt64
 	err := r.db.QueryRow(ctx,
@@ -220,14 +225,9 @@ func (r *Repository) LoadStateWithReplay(ctx context.Context, docID int64) ([]by
 	}
 	if err := rows.Err(); err != nil { return nil, nil, err }
 
-	total := 0
-	for _, p := range chunks { total += len(p) }
-	buf := make([]byte, 0, total)
-	for _, p := range chunks { buf = append(buf, p...) }
-
 	var lastPtr *int64
 	if lastID != 0 { lastPtr = &lastID }
-	return buf, lastPtr, nil
+	return chunks, lastPtr, nil
 }
 
 // SnapshotInput is the data needed to persist a new snapshot.
