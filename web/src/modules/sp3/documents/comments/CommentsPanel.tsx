@@ -5,6 +5,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { listComments, createComment, updateComment, deleteComment, toggleReaction } from '@/api/sp3-comment';
 import type { Comment } from './types';
 import { ALLOWED_EMOJIS } from './types';
@@ -217,6 +218,7 @@ function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(row.body);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const mine = row.author_id === currentUserId;
   const deleted = row.deleted_at != null;
 
@@ -285,13 +287,24 @@ function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
               <DropdownMenuItem onSelect={() => { setDraft(row.body); setEditing(true); }}>
                 <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => del.mutate(row.id)} className="text-destructive focus:text-destructive">
+              <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-destructive focus:text-destructive">
                 <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Hapus komentar?"
+        description={row.parent_id == null
+          ? 'Komentar ini akan ditandai sebagai dihapus. Balasan tetap terlihat untuk audit.'
+          : 'Balasan ini akan ditandai sebagai dihapus dan tidak bisa dikembalikan.'}
+        confirmLabel="Hapus"
+        destructive
+        onConfirm={() => { del.mutate(row.id); setConfirmDelete(false); }}
+      />
     </div>
   );
 }
