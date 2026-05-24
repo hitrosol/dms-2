@@ -14,6 +14,7 @@ import (
 	"dms-2/internal/modules/core/auth"
 	"dms-2/internal/modules/core/session"
 	"dms-2/internal/modules/core/user"
+	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/image"
 	"dms-2/internal/modules/sp3/team"
@@ -30,6 +31,7 @@ type Module struct {
 	wsSvc   *workspace.Service
 	teamSvc *team.Service
 	docSvc  *document.Service
+	docRepo *document.Repository // promoted so MountRoutes can pass to comment.NewService
 
 	// For the internal collab handler — instantiated in Boot, mounted via
 	// MountInternalRoutes (called from cmd/server/main.go at root level).
@@ -60,9 +62,9 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	teamRepo := team.NewRepository(deps.DB)
 	m.teamSvc = team.NewService(teamRepo)
 
-	docRepo := document.NewRepository(deps.DB)
+	m.docRepo = document.NewRepository(deps.DB)
 	docCodec := document.NewHTTPYjsCodec()
-	m.docSvc = document.NewService(docRepo, m.wsSvc, docCodec)
+	m.docSvc = document.NewService(m.docRepo, m.wsSvc, docCodec)
 
 	sessRepo := session.NewRepository(deps.DB)
 	userRepo := user.NewRepository(deps.DB)
@@ -76,6 +78,9 @@ func (m *Module) MountRoutes(r chi.Router) {
 	teamHandler := team.NewHandler(m.teamSvc)
 	docHandler := document.NewHandler(m.docSvc)
 	imgHandler := image.NewHandler()
+	commentRepo := comment.NewRepository(m.deps.DB)
+	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc)
+	commentHandler := comment.NewHandler(commentSvc)
 
 	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),
 	// so this handler is invoked with `r` already scoped under /sp3.
@@ -91,7 +96,16 @@ func (m *Module) MountRoutes(r chi.Router) {
 		// Document by-id routes:
 		//   GET/PATCH/DELETE /sp3/document/{id}
 		//   GET /sp3/document/{id}/revision[/{rid}]
-		r.Route("/document/{id}", docHandler.MountDocumentRoutes)
+		//   GET/POST /sp3/document/{id}/comment
+		r.Route("/document/{id}", func(rr chi.Router) {
+			docHandler.MountDocumentRoutes(rr)
+			commentHandler.MountDocumentScoped(rr)
+		})
+
+		// Comment mutation routes (PATCH, DELETE):
+		//   PATCH  /sp3/comment/{cid}
+		//   DELETE /sp3/comment/{cid}
+		commentHandler.MountCommentScoped(r)
 
 		// Inline image upload + serve:
 		//   POST /sp3/image
