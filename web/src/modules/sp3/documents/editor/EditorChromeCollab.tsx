@@ -13,12 +13,13 @@ interface Props {
   currentUser: { id: number; name: string };
   className?: string;
   topSlot?: ReactNode;
+  overlay?: ReactNode;
   onEditorReady?: (editor: Editor) => void;
   /** Status callback so parent can render its own connection indicator. */
   onCollabStatus?: (status: CollabStatus) => void;
 }
 
-export function EditorChromeCollab({ docId, currentUser, className, topSlot, onEditorReady, onCollabStatus }: Props) {
+export function EditorChromeCollab({ docId, currentUser, className, topSlot, overlay, onEditorReady, onCollabStatus }: Props) {
   const collab = useCollabDoc(docId);
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export function EditorChromeCollab({ docId, currentUser, className, topSlot, onE
       currentUser={currentUser}
       className={className}
       topSlot={topSlot}
+      overlay={overlay}
       onEditorReady={onEditorReady}
     />
   );
@@ -52,10 +54,11 @@ interface ReadyProps {
   currentUser: { id: number; name: string };
   className?: string;
   topSlot?: ReactNode;
+  overlay?: ReactNode;
   onEditorReady?: (editor: Editor) => void;
 }
 
-function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot, onEditorReady }: ReadyProps) {
+function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot, overlay, onEditorReady }: ReadyProps) {
   const editorRef = useRef<Editor | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -176,6 +179,7 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
         )}
       >
         <EditorContent editor={editor} />
+        {overlay}
         {dragOver && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-[1px] rounded-md text-sm text-primary font-medium">
             Lepas untuk unggah gambar

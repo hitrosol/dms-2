@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
+import type { Editor } from '@tiptap/core';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ChevronLeft, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
+import { createComment } from '@/api/sp3-comment';
+import { CommentsSheet } from './comments/CommentsSheet';
+import { AddCommentButton } from './comments/AddCommentButton';
+import { useCommentsSync } from './comments/useCommentsSync';
 import { ApiError } from '@/api/types';
 import { useAuth } from '@/app/auth/AuthContext';
 import { PageContainer } from '@/components/PageContainer';
@@ -57,6 +62,56 @@ export function DocumentPageCollab() {
   const [collabStatus, setCollabStatus] = useState<CollabStatus>({ status: 'loading' });
   const [pendingDelete, setPendingDelete] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [editor, setEditor] = useState<Editor | null>(null);
+
+  const awareness = collabStatus.status === 'ready' ? collabStatus.provider.awareness : null;
+  const { notify } = useCommentsSync(awareness, documentId);
+
+  const postComment = useMutation({
+    mutationFn: (input: { anchor_id: string; anchor_quote: string; body: string }) =>
+      createComment(documentId, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sp3-comments', documentId] });
+      notify();
+    },
+  });
+
+  const handleNewComment = useCallback((anchorId: string, anchorQuote: string) => {
+    const body = window.prompt('Tulis komentar:');
+    if (!body || !body.trim()) {
+      (editor as any)?.chain().focus().unsetMark('comment').run();
+      return;
+    }
+    postComment.mutate({ anchor_id: anchorId, anchor_quote: anchorQuote, body: body.trim() });
+  }, [editor, postComment]);
+
+  const isAnchorAlive = useCallback((anchorId: string) => {
+    if (!editor) return true;
+    let found = false;
+    editor.state.doc.descendants((node) => {
+      if (found) return false;
+      node.marks.forEach((m) => {
+        if (m.type.name === 'comment' && m.attrs.id === anchorId) found = true;
+      });
+      return !found;
+    });
+    return found;
+  }, [editor]);
+
+  const handleSelectAnchor = useCallback((anchorId: string) => {
+    if (!editor) return;
+    let pos: number | null = null;
+    editor.state.doc.descendants((node, p) => {
+      if (pos != null) return false;
+      node.marks.forEach((m) => {
+        if (m.type.name === 'comment' && m.attrs.id === anchorId) pos = p;
+      });
+      return pos == null;
+    });
+    if (pos != null) {
+      editor.chain().focus().setTextSelection(pos).scrollIntoView().run();
+    }
+  }, [editor]);
 
   // SnapshotMenu fires a custom event on restore — force-reload the collab session.
   useEffect(() => {
@@ -154,6 +209,13 @@ export function DocumentPageCollab() {
             peerCount={peerCount}
             reason={collabStatus.status === 'denied' ? collabStatus.reason : undefined}
           />
+          <CommentsSheet
+            docId={documentId}
+            currentUserId={user?.id ?? 0}
+            canWrite={writable}
+            onSelectAnchor={handleSelectAnchor}
+            isAnchorAlive={isAnchorAlive}
+          />
           <SnapshotMenu docId={documentId} canWrite={writable} />
           {canDelete(roles, docQuery.data?.created_by, user?.id) && (
             <DropdownMenu>
@@ -182,6 +244,8 @@ export function DocumentPageCollab() {
           docId={documentId}
           currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
           onCollabStatus={setCollabStatus}
+          onEditorReady={setEditor}
+          overlay={<AddCommentButton editor={editor} onCreate={handleNewComment} />}
         />
       </Card>
 
