@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
 import { createComment } from '@/api/sp3-comment';
 import { CommentsSheet } from './comments/CommentsSheet';
-import { AddCommentButton } from './comments/AddCommentButton';
 import { useCommentsSync } from './comments/useCommentsSync';
 import { ApiError } from '@/api/types';
 import { useAuth } from '@/app/auth/AuthContext';
@@ -76,10 +75,22 @@ export function DocumentPageCollab() {
     },
   });
 
-  const handleNewComment = useCallback((anchorId: string, anchorQuote: string) => {
+  // Triggered from the bubble toolbar's Comment button. Captures the current
+  // selection, applies a comment mark with a fresh UUID, and posts the body
+  // entered through a placeholder prompt. If the user cancels or types an
+  // empty body, we roll back the mark we just applied.
+  const handleAddComment = useCallback(() => {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    if (from === to) return;
+    const anchorId = crypto.randomUUID();
+    const anchorQuote = editor.state.doc.textBetween(from, to, ' ').slice(0, 200);
+    (editor as unknown as { chain: () => { focus: () => { setMark: (n: string, a: object) => { run: () => boolean } } } })
+      .chain().focus().setMark('comment', { id: anchorId, resolved: false }).run();
     const body = window.prompt('Tulis komentar:');
     if (!body || !body.trim()) {
-      (editor as any)?.chain().focus().unsetMark('comment').run();
+      (editor as unknown as { chain: () => { focus: () => { unsetMark: (n: string) => { run: () => boolean } } } })
+        .chain().focus().unsetMark('comment').run();
       return;
     }
     postComment.mutate({ anchor_id: anchorId, anchor_quote: anchorQuote, body: body.trim() });
@@ -245,7 +256,7 @@ export function DocumentPageCollab() {
           currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
           onCollabStatus={setCollabStatus}
           onEditorReady={setEditor}
-          overlay={<AddCommentButton editor={editor} onCreate={handleNewComment} />}
+          onAddComment={handleAddComment}
         />
       </Card>
 

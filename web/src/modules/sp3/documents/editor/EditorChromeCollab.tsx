@@ -13,13 +13,14 @@ interface Props {
   currentUser: { id: number; name: string };
   className?: string;
   topSlot?: ReactNode;
-  overlay?: ReactNode;
+  /** Invoked when user clicks the Comment button in the selection bubble toolbar. */
+  onAddComment?: () => void;
   onEditorReady?: (editor: Editor) => void;
   /** Status callback so parent can render its own connection indicator. */
   onCollabStatus?: (status: CollabStatus) => void;
 }
 
-export function EditorChromeCollab({ docId, currentUser, className, topSlot, overlay, onEditorReady, onCollabStatus }: Props) {
+export function EditorChromeCollab({ docId, currentUser, className, topSlot, onAddComment, onEditorReady, onCollabStatus }: Props) {
   const collab = useCollabDoc(docId);
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export function EditorChromeCollab({ docId, currentUser, className, topSlot, ove
       currentUser={currentUser}
       className={className}
       topSlot={topSlot}
-      overlay={overlay}
+      onAddComment={onAddComment}
       onEditorReady={onEditorReady}
     />
   );
@@ -54,11 +55,11 @@ interface ReadyProps {
   currentUser: { id: number; name: string };
   className?: string;
   topSlot?: ReactNode;
-  overlay?: ReactNode;
+  onAddComment?: () => void;
   onEditorReady?: (editor: Editor) => void;
 }
 
-function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot, overlay, onEditorReady }: ReadyProps) {
+function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot, onAddComment, onEditorReady }: ReadyProps) {
   const editorRef = useRef<Editor | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -167,7 +168,7 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       {topSlot}
-      {editor && editable && <BubbleToolbar editor={editor} />}
+      {editor && editable && <BubbleToolbar editor={editor} onAddComment={onAddComment} />}
       <div
         onDrop={editable ? handleDrop : undefined}
         onDragOver={editable ? handleDragOver : undefined}
@@ -179,7 +180,6 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
         )}
       >
         <EditorContent editor={editor} />
-        {overlay}
         {dragOver && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-[1px] rounded-md text-sm text-primary font-medium">
             Lepas untuk unggah gambar

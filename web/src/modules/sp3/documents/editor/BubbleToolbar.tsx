@@ -2,6 +2,7 @@ import { BubbleMenu, type Editor } from '@tiptap/react';
 import {
   Bold, Italic, Strikethrough, Code as CodeIcon, Heading1, Heading2, List,
   Link as LinkIcon, Unlink,
+  MessageSquarePlus,
   Rows3, Columns3, Trash2,
   ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine,
 } from 'lucide-react';
@@ -9,9 +10,12 @@ import { cn } from '@/lib/utils';
 
 interface Props {
   editor: Editor | null;
+  /** Optional handler invoked when the user clicks the "Comment" button.
+   *  When omitted, the comment button is hidden. */
+  onAddComment?: () => void;
 }
 
-export function BubbleToolbar({ editor }: Props) {
+export function BubbleToolbar({ editor, onAddComment }: Props) {
   if (!editor) return null;
 
   const btn = (active: boolean) =>
@@ -87,6 +91,15 @@ export function BubbleToolbar({ editor }: Props) {
           className={btn(editor.isActive('bulletList'))} title="Bullet list">
           <List className="w-3.5 h-3.5" />
         </button>
+        {onAddComment && (
+          <>
+            <div className="w-px h-5 bg-border mx-0.5" />
+            <button onClick={onAddComment}
+              className={btn(false)} title="Tambah komentar">
+              <MessageSquarePlus className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
       </BubbleMenu>
 
       {/* Table-specific bubble — only when cursor is inside a table cell. */}
