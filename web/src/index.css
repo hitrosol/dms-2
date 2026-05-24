@@ -45,3 +45,49 @@
     font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
   }
 }
+
+/* ────────────────────────────────────────────────────────────────────
+   Collaboration cursors (TipTap + y-prosemirror)
+   Notion-style: thin caret, small pill label that auto-hides after a
+   couple of seconds of inactivity. Cursor moves → element re-rendered
+   → fade animation restarts.
+   ──────────────────────────────────────────────────────────────────── */
+.collaboration-cursor__caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 1.5px solid;
+  border-right: 0;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.collaboration-cursor__label {
+  position: absolute;
+  top: -1.35em;
+  left: -2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  font-style: normal;
+  line-height: 1;
+  color: #fff;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  opacity: 0.95;
+  animation: collab-cursor-label-fade 0.3s ease 2.2s forwards;
+}
+
+@keyframes collab-cursor-label-fade {
+  to { opacity: 0; }
+}
+
+/* Other users' selections — keep the default y-prosemirror coloring but
+   slightly tone it down. The inline style sets <color>70 (~44% alpha);
+   we layer a 60% mix-blend-mode multiply to feel less hot on white. */
+.ProseMirror-yjs-selection {
+  mix-blend-mode: multiply;
+}
