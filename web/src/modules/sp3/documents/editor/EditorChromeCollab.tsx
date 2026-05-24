@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ClipboardEvent, type ReactNode } from 'react';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
+import type { Doc as YDoc } from 'yjs';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { collabExtensions } from './extensions';
 import { BubbleToolbar } from './BubbleToolbar';
 import { uploadAndInsert, isAcceptableImage } from './imageUpload';
@@ -18,38 +20,74 @@ interface Props {
 
 export function EditorChromeCollab({ docId, currentUser, className, topSlot, onEditorReady, onCollabStatus }: Props) {
   const collab = useCollabDoc(docId);
-  const editorRef = useRef<Editor | null>(null);
-  const [dragOver, setDragOver] = useState(false);
 
-  // Surface status changes to the parent so it can render presence + pill etc.
   useEffect(() => {
     onCollabStatus?.(collab);
   }, [collab, onCollabStatus]);
 
-  const isReady = collab.status === 'ready';
-  const editable = isReady && collab.mode === 'editor';
+  if (collab.status === 'loading') {
+    return <div className="p-8 text-center text-muted-foreground">Memuat dokumen…</div>;
+  }
+  if (collab.status === 'denied') {
+    return <div className="p-8 text-center text-destructive">Akses ditolak: {collab.reason}</div>;
+  }
+
+  return (
+    <ReadyEditor
+      doc={collab.doc}
+      provider={collab.provider}
+      editable={collab.mode === 'editor'}
+      currentUser={currentUser}
+      className={className}
+      topSlot={topSlot}
+      onEditorReady={onEditorReady}
+    />
+  );
+}
+
+interface ReadyProps {
+  doc: YDoc;
+  provider: HocuspocusProvider;
+  editable: boolean;
+  currentUser: { name: string };
+  className?: string;
+  topSlot?: ReactNode;
+  onEditorReady?: (editor: Editor) => void;
+}
+
+function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot, onEditorReady }: ReadyProps) {
+  const editorRef = useRef<Editor | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   // Default cursor color — server-assigned color travels via awareness. For
   // the local user's own cursor, we set a stable purple here.
   const userColor = '#7c3aed';
 
   const editor = useEditor(
-    isReady
-      ? {
-          extensions: collabExtensions({
-            doc: collab.doc,
-            provider: collab.provider,
-            user: { name: currentUser.name, color: userColor },
-          }),
-          editable,
-          immediatelyRender: false,
-          onCreate: ({ editor }) => {
-            editorRef.current = editor;
-            onEditorReady?.(editor);
-          },
-        }
-      : undefined,
-    [isReady ? collab.doc : null, isReady ? collab.provider : null, editable],
+    {
+      extensions: collabExtensions({
+        doc,
+        provider,
+        user: { name: currentUser.name, color: userColor },
+      }),
+      editable,
+      immediatelyRender: false,
+      editorProps: {
+        attributes: {
+          class: cn(
+            'prose prose-sm max-w-none focus:outline-none min-h-[60vh]',
+            'prose-headings:font-semibold prose-headings:text-foreground',
+            'prose-p:my-2 prose-li:my-0.5',
+            editable ? '' : 'cursor-default',
+          ),
+        },
+      },
+      onCreate: ({ editor }) => {
+        editorRef.current = editor;
+        onEditorReady?.(editor);
+      },
+    },
+    [doc, provider],
   );
 
   useEffect(() => {
@@ -105,13 +143,6 @@ export function EditorChromeCollab({ docId, currentUser, className, topSlot, onE
       }
     })();
   }, [editable]);
-
-  if (collab.status === 'loading') {
-    return <div className="p-8 text-center text-muted-foreground">Memuat dokumen…</div>;
-  }
-  if (collab.status === 'denied') {
-    return <div className="p-8 text-center text-destructive">Akses ditolak: {collab.reason}</div>;
-  }
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>

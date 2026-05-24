@@ -12,9 +12,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': 'http://127.0.0.1:8080',
       '/collab': {
-        target: 'ws://localhost:1234',
+        target: 'ws://127.0.0.1:1234',
         ws: true,
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/collab/, ''),

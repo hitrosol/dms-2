@@ -8,10 +8,12 @@ interface AuthData {
 }
 
 interface VerifyResponse {
-  user_id: number;
-  mode: "editor" | "viewer";
-  display_name: string;
-  color: string;
+  data: {
+    user_id: number;
+    mode: "editor" | "viewer";
+    display_name: string;
+    color: string;
+  };
 }
 
 function parseDocId(name: string): number {
@@ -40,15 +42,16 @@ export async function onAuthenticate(data: AuthData) {
   if (!res.ok) throw new Error(`verify-failed-${res.status}`);
 
   const body = (await res.json()) as VerifyResponse;
-  if (body.mode === "viewer") data.connection.readOnly = true;
+  const v = body.data;
+  if (v.mode === "viewer") data.connection.readOnly = true;
 
   return {
     docId,
     user: {
-      id: body.user_id,
-      name: body.display_name,
-      color: body.color,
-      mode: body.mode,
+      id: v.user_id,
+      name: v.display_name,
+      color: v.color,
+      mode: v.mode,
       clientId,
     },
   };
