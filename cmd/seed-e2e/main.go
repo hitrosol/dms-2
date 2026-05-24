@@ -1,14 +1,17 @@
-// Package main seeds a dedicated E2E test user (`e2e_admin`) so the
-// Playwright suite doesn't have to rotate the human admin's password
-// on every run. Idempotent — safe to re-run; updates password hash if
-// the user already exists.
+// Package main seeds a dedicated E2E fixture set: e2e_admin (superadmin),
+// e2e_biasa (workspace user), an "E2E Workspace" with both users, and an
+// "E2E Document" the Playwright suite uses as a stable target. Idempotent —
+// safe to re-run; updates passwords + role assignments if rows already exist.
 package main
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dms-2/internal/modules/core/group"
 	"dms-2/internal/modules/core/partner"
@@ -24,6 +27,17 @@ const (
 	e2ePassword = "e2epass123"
 	e2eName     = "E2E Admin"
 	e2eEmail    = "e2e_admin@dms.local"
+
+	biasaUsername = "e2e_biasa"
+	biasaPassword = "e2epass123"
+	biasaName     = "E2E Biasa"
+	biasaEmail    = "e2e_biasa@dms.local"
+
+	wsName = "E2E Workspace"
+	wsSlug = "e2e-workspace"
+
+	docTitle = "E2E Document"
+	docType  = "sop"
 )
 
 func main() {
@@ -46,65 +60,147 @@ func main() {
 	partnerRepo := partner.NewRepository(pool)
 	groupRepo := group.NewRepository(pool)
 
-	hash, err := crypto.HashPassword(e2ePassword)
+	adminID, err := ensureUser(ctx, pool, logger, userRepo, partnerRepo, groupRepo,
+		e2eUsername, e2ePassword, e2eName, e2eEmail, true)
 	if err != nil {
-		logger.Error("hash pwd", "err", err)
+		logger.Error("seed admin", "err", err)
 		os.Exit(1)
 	}
 
-	existing, err := userRepo.GetByUsername(ctx, e2eUsername)
+	biasaID, err := ensureUser(ctx, pool, logger, userRepo, partnerRepo, groupRepo,
+		biasaUsername, biasaPassword, biasaName, biasaEmail, false)
+	if err != nil {
+		logger.Error("seed biasa", "err", err)
+		os.Exit(1)
+	}
+
+	wsID, err := ensureWorkspace(ctx, pool, adminID)
+	if err != nil {
+		logger.Error("seed workspace", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("seed-e2e: workspace", "slug", wsSlug, "id", wsID)
+
+	if err := ensureRole(ctx, pool, wsID, adminID, "admin_sp3"); err != nil {
+		logger.Error("assign admin_sp3", "err", err)
+		os.Exit(1)
+	}
+	if err := ensureRole(ctx, pool, wsID, biasaID, "user"); err != nil {
+		logger.Error("assign user role", "err", err)
+		os.Exit(1)
+	}
+
+	docID, err := ensureDocument(ctx, pool, wsID, adminID)
+	if err != nil {
+		logger.Error("seed document", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("seed-e2e: document", "title", docTitle, "id", docID)
+}
+
+// ensureUser creates or refreshes a user by username. addToSuperadmin=true
+// only when bootstrapping the e2e_admin (regular E2E users stay platform-only).
+// Returns the user ID.
+func ensureUser(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger,
+	userRepo *user.Repository, partnerRepo *partner.Repository, groupRepo *group.Repository,
+	username, password, name, email string, addToSuperadmin bool,
+) (int64, error) {
+	hash, err := crypto.HashPassword(password)
+	if err != nil {
+		return 0, fmt.Errorf("hash pwd: %w", err)
+	}
+
+	existing, err := userRepo.GetByUsername(ctx, username)
 	if err == nil && existing != nil {
-		// Already exists — refresh password + clear lock/must-change so
-		// the suite can log in cleanly even if a previous run mutated it.
 		if err := userRepo.UpdatePasswordHash(ctx, existing.ID, hash, false); err != nil {
-			logger.Error("refresh e2e password", "err", err)
-			os.Exit(1)
+			return 0, fmt.Errorf("refresh password: %w", err)
 		}
 		if _, err := pool.Exec(ctx,
 			`UPDATE core_user SET failed_attempts=0, locked_until=NULL, active=TRUE WHERE id=$1`,
 			existing.ID); err != nil {
-			logger.Error("unlock e2e user", "err", err)
-			os.Exit(1)
+			return 0, fmt.Errorf("unlock user: %w", err)
 		}
-		logger.Info("seed-e2e: refreshed", "username", e2eUsername, "user_id", existing.ID)
-		return
+		logger.Info("seed-e2e: refreshed", "username", username, "user_id", existing.ID)
+		return existing.ID, nil
 	}
 	if err != nil && !errors.Is(err, user.ErrNotFound) {
-		logger.Error("lookup e2e user", "err", err)
-		os.Exit(1)
+		return 0, fmt.Errorf("lookup user: %w", err)
 	}
 
-	email := e2eEmail
+	emailLocal := email
 	p, err := partnerRepo.Create(ctx, partner.CreateInput{
-		Kind:  partner.KindPerson,
-		Name:  e2eName,
-		Email: &email,
+		Kind: partner.KindPerson, Name: name, Email: &emailLocal,
 	})
 	if err != nil {
-		logger.Error("create partner", "err", err)
-		os.Exit(1)
+		return 0, fmt.Errorf("create partner: %w", err)
 	}
 
-	u, err := userRepo.Create(ctx, p.ID, e2eUsername, hash)
+	u, err := userRepo.Create(ctx, p.ID, username, hash)
 	if err != nil {
-		logger.Error("create user", "err", err)
-		os.Exit(1)
+		return 0, fmt.Errorf("create user: %w", err)
 	}
-	// must_change_password = false — E2E should never need rotation.
 	if err := userRepo.UpdatePasswordHash(ctx, u.ID, hash, false); err != nil {
-		logger.Error("clear must_change", "err", err)
-		os.Exit(1)
+		return 0, fmt.Errorf("clear must_change: %w", err)
 	}
 
-	super, err := groupRepo.GetByCode(ctx, "core.superadmin")
+	if addToSuperadmin {
+		super, err := groupRepo.GetByCode(ctx, "core.superadmin")
+		if err != nil {
+			return 0, fmt.Errorf("get superadmin: %w", err)
+		}
+		if err := groupRepo.AssignUser(ctx, u.ID, super.ID, u.ID); err != nil {
+			return 0, fmt.Errorf("assign group: %w", err)
+		}
+	}
+	logger.Info("seed-e2e: created", "username", username, "user_id", u.ID)
+	return u.ID, nil
+}
+
+// ensureWorkspace inserts the E2E Workspace if absent. Idempotent on slug.
+func ensureWorkspace(ctx context.Context, pool *pgxpool.Pool, createdBy int64) (int64, error) {
+	var id int64
+	err := pool.QueryRow(ctx, `
+		INSERT INTO sp3_workspace (name, slug, created_by, updated_by)
+		VALUES ($1, $2, $3, $3)
+		ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+		RETURNING id`, wsName, wsSlug, createdBy).Scan(&id)
 	if err != nil {
-		logger.Error("get superadmin group", "err", err)
-		os.Exit(1)
+		return 0, fmt.Errorf("workspace upsert: %w", err)
 	}
-	if err := groupRepo.AssignUser(ctx, u.ID, super.ID, u.ID); err != nil {
-		logger.Error("assign group", "err", err)
-		os.Exit(1)
-	}
+	return id, nil
+}
 
-	logger.Info("seed-e2e: created", "username", e2eUsername, "user_id", u.ID)
+// ensureRole upserts a workspace-scoped role assignment. principal_type='user'.
+func ensureRole(ctx context.Context, pool *pgxpool.Pool, wsID, userID int64, role string) error {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sp3_workspace_role_assignment (workspace_id, principal_type, principal_id, role)
+		VALUES ($1, 'user', $2, $3)
+		ON CONFLICT DO NOTHING`, wsID, userID, role)
+	if err != nil {
+		return fmt.Errorf("role upsert: %w", err)
+	}
+	return nil
+}
+
+// ensureDocument inserts the E2E Document if absent (by workspace_id + title).
+// Empty content; tests fill it in via UI.
+func ensureDocument(ctx context.Context, pool *pgxpool.Pool, wsID, createdBy int64) (int64, error) {
+	var id int64
+	err := pool.QueryRow(ctx, `
+		WITH ins AS (
+			INSERT INTO sp3_document (workspace_id, title, type, created_by, updated_by)
+			SELECT $1::bigint, $2::varchar, $3::sp3_document_type, $4::bigint, $4::bigint
+			WHERE NOT EXISTS (
+				SELECT 1 FROM sp3_document WHERE workspace_id = $1::bigint AND title = $2::varchar
+			)
+			RETURNING id
+		)
+		SELECT id FROM ins
+		UNION ALL
+		SELECT id FROM sp3_document WHERE workspace_id = $1::bigint AND title = $2::varchar
+		LIMIT 1`, wsID, docTitle, docType, createdBy).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("document upsert: %w", err)
+	}
+	return id, nil
 }
