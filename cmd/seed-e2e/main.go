@@ -81,6 +81,15 @@ func main() {
 	}
 	logger.Info("seed-e2e: workspace", "slug", wsSlug, "id", wsID)
 
+	if err := ensureMember(ctx, pool, wsID, adminID); err != nil {
+		logger.Error("add admin member", "err", err)
+		os.Exit(1)
+	}
+	if err := ensureMember(ctx, pool, wsID, biasaID); err != nil {
+		logger.Error("add biasa member", "err", err)
+		os.Exit(1)
+	}
+
 	if err := ensureRole(ctx, pool, wsID, adminID, "admin_sp3"); err != nil {
 		logger.Error("assign admin_sp3", "err", err)
 		os.Exit(1)
@@ -168,6 +177,18 @@ func ensureWorkspace(ctx context.Context, pool *pgxpool.Pool, createdBy int64) (
 		return 0, fmt.Errorf("workspace upsert: %w", err)
 	}
 	return id, nil
+}
+
+// ensureMember inserts a workspace member row if absent. Idempotent.
+func ensureMember(ctx context.Context, pool *pgxpool.Pool, wsID, userID int64) error {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sp3_workspace_member (workspace_id, user_id)
+		VALUES ($1, $2)
+		ON CONFLICT DO NOTHING`, wsID, userID)
+	if err != nil {
+		return fmt.Errorf("member upsert: %w", err)
+	}
+	return nil
 }
 
 // ensureRole upserts a workspace-scoped role assignment. principal_type='user'.
