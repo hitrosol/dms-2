@@ -2,14 +2,11 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { Button } from '@/ui/button';
 import {
-  Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger,
-} from '@/ui/sheet';
-import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
 import { listComments, createComment, updateComment, deleteComment } from '@/api/sp3-comment';
 import type { Comment } from './types';
-import { MessageSquare, Check, Undo2, MoreVertical } from 'lucide-react';
+import { X, Check, Undo2, MoreVertical } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const dateTimeFmt = new Intl.DateTimeFormat('id-ID', {
@@ -21,6 +18,8 @@ const PALETTE = ['#7c3aed','#0ea5e9','#22c55e','#f59e0b','#ef4444','#ec4899','#1
 const userColor = (id: number) => PALETTE[Math.abs(id) % PALETTE.length];
 
 interface Props {
+  open: boolean;
+  onClose: () => void;
   docId: number;
   currentUserId: number;
   canWrite: boolean;
@@ -29,9 +28,11 @@ interface Props {
   isAnchorAlive?: (anchorId: string) => boolean;
 }
 
-export function CommentsSheet({ docId, currentUserId, canWrite, onSelectAnchor, isAnchorAlive }: Props) {
+// CommentsPanel is a DOCKED side panel — caller mounts it as a flex sibling
+// to the editor so the document stays visible. The panel only renders when
+// `open` is true; the caller controls width via its layout container.
+export function CommentsPanel({ open, onClose, docId, currentUserId, canWrite, onSelectAnchor, isAnchorAlive }: Props) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
   const list = useQuery({
     queryKey: ['sp3-comments', docId],
     queryFn: () => listComments(docId),
@@ -55,60 +56,60 @@ export function CommentsSheet({ docId, currentUserId, canWrite, onSelectAnchor, 
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-comments', docId] }),
   });
 
+  if (!open) return null;
+
   const tops = list.data ?? [];
   const active = tops.filter((c) => !c.resolved_at && !c.deleted_at);
   const resolved = tops.filter((c) => c.resolved_at && !c.deleted_at);
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" title="Komentar" aria-label="Komentar">
-          <MessageSquare className="h-4 w-4" />
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
-        <SheetHeader className="px-6 py-4 border-b">
-          <SheetTitle>Komentar</SheetTitle>
-          <SheetDescription>
+    <aside className="h-full flex flex-col bg-background border-l">
+      <header className="px-4 py-3 border-b flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold leading-tight">Komentar</h2>
+          <p className="text-xs text-muted-foreground leading-tight mt-0.5">
             {active.length} aktif{resolved.length ? ` • ${resolved.length} terselesaikan` : ''}
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex-1 overflow-auto px-4 py-3 space-y-3">
-          {list.isLoading && <div className="text-sm text-muted-foreground">Memuat…</div>}
-          {!list.isLoading && tops.length === 0 && (
-            <div className="text-sm text-muted-foreground text-center py-8">
-              Belum ada komentar. Pilih teks di editor untuk menambah.
-            </div>
-          )}
-          {active.map((c) => (
-            <Thread
-              key={c.id} c={c}
-              currentUserId={currentUserId} canWrite={canWrite}
-              onSelectAnchor={onSelectAnchor} isAnchorAlive={isAnchorAlive}
-              post={post} setBody={setBody} setResolved={setResolved} del={del}
-            />
-          ))}
-          {resolved.length > 0 && (
-            <details className="pt-2">
-              <summary className="text-xs uppercase tracking-wide text-muted-foreground cursor-pointer">
-                Terselesaikan ({resolved.length})
-              </summary>
-              <div className="mt-2 space-y-3">
-                {resolved.map((c) => (
-                  <Thread
-                    key={c.id} c={c}
-                    currentUserId={currentUserId} canWrite={canWrite}
-                    onSelectAnchor={onSelectAnchor} isAnchorAlive={isAnchorAlive}
-                    post={post} setBody={setBody} setResolved={setResolved} del={del}
-                  />
-                ))}
-              </div>
-            </details>
-          )}
+          </p>
         </div>
-      </SheetContent>
-    </Sheet>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup panel komentar" className="h-7 w-7 shrink-0">
+          <X className="h-4 w-4" />
+        </Button>
+      </header>
+
+      <div className="flex-1 overflow-auto px-3 py-3 space-y-3">
+        {list.isLoading && <div className="text-sm text-muted-foreground">Memuat…</div>}
+        {!list.isLoading && tops.length === 0 && (
+          <div className="text-sm text-muted-foreground text-center py-8">
+            Belum ada komentar. Pilih teks di editor untuk menambah.
+          </div>
+        )}
+        {active.map((c) => (
+          <Thread
+            key={c.id} c={c}
+            currentUserId={currentUserId} canWrite={canWrite}
+            onSelectAnchor={onSelectAnchor} isAnchorAlive={isAnchorAlive}
+            post={post} setBody={setBody} setResolved={setResolved} del={del}
+          />
+        ))}
+        {resolved.length > 0 && (
+          <details className="pt-2">
+            <summary className="text-xs uppercase tracking-wide text-muted-foreground cursor-pointer">
+              Terselesaikan ({resolved.length})
+            </summary>
+            <div className="mt-2 space-y-3">
+              {resolved.map((c) => (
+                <Thread
+                  key={c.id} c={c}
+                  currentUserId={currentUserId} canWrite={canWrite}
+                  onSelectAnchor={onSelectAnchor} isAnchorAlive={isAnchorAlive}
+                  post={post} setBody={setBody} setResolved={setResolved} del={del}
+                />
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    </aside>
   );
 }
 

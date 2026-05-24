@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ChevronLeft, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ChevronLeft, MessageSquare, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
 import { createComment } from '@/api/sp3-comment';
-import { CommentsSheet } from './comments/CommentsSheet';
+import { CommentsPanel } from './comments/CommentsPanel';
 import { InlineCommentComposer } from './comments/InlineCommentComposer';
 import { useCommentsSync } from './comments/useCommentsSync';
 import { ApiError } from '@/api/types';
@@ -63,6 +63,7 @@ export function DocumentPageCollab() {
   const [pendingDelete, setPendingDelete] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [composing, setComposing] = useState<{
     anchorId: string;
     anchorQuote: string;
@@ -256,13 +257,15 @@ export function DocumentPageCollab() {
             peerCount={peerCount}
             reason={collabStatus.status === 'denied' ? collabStatus.reason : undefined}
           />
-          <CommentsSheet
-            docId={documentId}
-            currentUserId={user?.id ?? 0}
-            canWrite={writable}
-            onSelectAnchor={handleSelectAnchor}
-            isAnchorAlive={isAnchorAlive}
-          />
+          <Button
+            variant={commentsOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            onClick={() => setCommentsOpen((v) => !v)}
+            title={commentsOpen ? 'Tutup panel komentar' : 'Buka panel komentar'}
+            aria-label="Toggle panel komentar"
+          >
+            <MessageSquare className="h-4 w-4" />
+          </Button>
           <SnapshotMenu docId={documentId} canWrite={writable} />
           {canDelete(roles, docQuery.data?.created_by, user?.id) && (
             <DropdownMenu>
@@ -279,22 +282,37 @@ export function DocumentPageCollab() {
         </div>
       </header>
 
-      <Card className="p-6">
-        {docQuery.data && (
-          <div className="mb-4 flex items-center gap-2">
-            <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
-            <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
+      <div className="flex gap-4 items-stretch">
+        <Card className="flex-1 min-w-0 p-6">
+          {docQuery.data && (
+            <div className="mb-4 flex items-center gap-2">
+              <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
+              <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
+            </div>
+          )}
+          <EditorChromeCollab
+            key={reloadKey}
+            docId={documentId}
+            currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
+            onCollabStatus={setCollabStatus}
+            onEditorReady={setEditor}
+            onAddComment={handleAddComment}
+          />
+        </Card>
+        {commentsOpen && (
+          <div className="w-96 shrink-0 sticky top-4 self-start max-h-[calc(100vh-2rem)] rounded-md overflow-hidden border">
+            <CommentsPanel
+              open={commentsOpen}
+              onClose={() => setCommentsOpen(false)}
+              docId={documentId}
+              currentUserId={user?.id ?? 0}
+              canWrite={writable}
+              onSelectAnchor={handleSelectAnchor}
+              isAnchorAlive={isAnchorAlive}
+            />
           </div>
         )}
-        <EditorChromeCollab
-          key={reloadKey}
-          docId={documentId}
-          currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
-          onCollabStatus={setCollabStatus}
-          onEditorReady={setEditor}
-          onAddComment={handleAddComment}
-        />
-      </Card>
+      </div>
 
       <ConfirmDialog
         open={pendingDelete}
