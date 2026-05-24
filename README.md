@@ -6,7 +6,9 @@ See [`docs/superpowers/specs/2026-05-21-platform-core-mvp-design.md`](docs/super
 
 ## Status
 
-**Phase 1 — Core MVP complete.** Single-tenant deployment. The platform provides identity, auth, RBAC, audit, settings, and a module framework. No domain modules yet — those come in Phase 2+ (attachment, DMS, HRIS, ERP).
+**Phase 1 — Core MVP complete.** Single-tenant deployment. The platform provides identity, auth, RBAC, audit, settings, and a module framework.
+
+**SP3 (DMS) — Plans 1 & 2 complete, collab feature in flight.** Workspaces, teams, document creation, TipTap rich-text editor with image upload and snapshots all merged to the `SP3` branch. The `SP3-collab` branch adds Yjs/Hocuspocus real-time co-editing — per-user editor quotas, auto-snapshots, per-author diff highlights — and is awaiting E2E coverage before merge.
 
 ## Quickstart (development)
 
@@ -38,6 +40,59 @@ npm run dev
 ```
 
 Open <http://localhost:5173> and log in as `admin` / `changeme123`. You'll be forced to change password on first login.
+
+## Collab (SP3 real-time editing)
+
+Live editing for SP3 documents runs over a Hocuspocus sidecar (Node) that
+shares the Postgres database with the Go server. Pull the SP3-collab branch
+to use it.
+
+```powershell
+# 1. Start Postgres + the Hocuspocus sidecar
+docker compose up -d postgres collab
+
+# 2. Required env vars (in .env or shell)
+$env:DATABASE_URL = "postgres://dms:dms@localhost:5432/dms?sslmode=disable"
+$env:COLLAB_PG_PASSWORD = "dev_collab_pw_local"
+$env:COLLAB_INTERNAL_TOKEN = "dev_collab_internal_token_local_32hex"
+$env:COLLAB_MATERIALIZE_URL = "http://localhost:1235"
+
+# 3. Migrate and seed (same as core)
+go run ./cmd/migrate up
+go run ./cmd/seed
+
+# 4. Run Go server + Vite (two terminals)
+go run ./cmd/server
+cd web; npm run dev
+```
+
+Or just `make dev-collab` once env vars are set — it brings up Postgres,
+the collab container, and the Go server.
+
+### Sidecar tuning (optional)
+
+| Env var | Default | What it does |
+|---|---|---|
+| `HEARTBEAT_INTERVAL_MS` | `10000` | How often the sidecar posts the authoritative editor-session snapshot to Go for reconciliation. Lower = faster leak recovery, more chatter. |
+| `AUTO_SNAPSHOT_QUIET_MS` | `300000` | Per-doc debounce: a snapshot fires this many ms after the last `onChange`. Set to e.g. `10000` in dev to verify the auto-snapshot loop quickly. |
+| `STATE_CACHE_UPDATES_BATCH` | `50` | Op-log entries between Yjs state-cache refreshes (affects load performance, not correctness). |
+| `STATE_CACHE_SECONDS_BATCH` | `30` | Same, time-based ceiling. |
+
+Both are wired through `docker-compose.yml` — set them in your shell or
+`.env` before `docker compose up` and they propagate.
+
+### Notes for local dev
+
+- **Vite proxy uses `127.0.0.1`, not `localhost`.** Node on Windows resolves
+  `localhost` to `::1` first; Hocuspocus + Go both bind IPv4-only, which
+  surfaces as `ECONNREFUSED` from `/collab` and `/api` proxies if you switch
+  back to `localhost`.
+- The `VITE_COLLAB_WS_URL` env (set in `web/.env.development`) points to
+  `ws://localhost:5173/collab` so the browser WS goes through the Vite
+  proxy. In a Docker / prod build, point it directly at the Hocuspocus host.
+- Editor quota is 5 *unique users* per doc, not 5 connections — same user
+  with multiple tabs only consumes one slot. See
+  `internal/modules/sp3/document/repository.go:ClaimEditorSlot`.
 
 ## Tests
 
