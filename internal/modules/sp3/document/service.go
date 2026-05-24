@@ -20,7 +20,7 @@ var (
 
 // Roles that allow VIEWING documents in a workspace.
 var readRoles = map[string]bool{
-	"drafter": true, "reviewer": true, "approver": true, "admin_sp3": true,
+	"user": true, "drafter": true, "reviewer": true, "approver": true, "admin_sp3": true,
 }
 
 // Roles that allow CREATE/UPDATE.

@@ -21,7 +21,7 @@ export function useResolvedRoles(workspaceId: number, userId: number | undefined
 }
 
 const WRITE_ROLES = new Set(['drafter', 'admin_sp3']);
-const READ_ROLES = new Set(['drafter', 'reviewer', 'approver', 'admin_sp3']);
+const READ_ROLES = new Set(['user', 'drafter', 'reviewer', 'approver', 'admin_sp3']);
 const DELETE_ROLES = new Set(['admin_sp3']);
 
 export function canRead(roles: string[] | undefined): boolean {
