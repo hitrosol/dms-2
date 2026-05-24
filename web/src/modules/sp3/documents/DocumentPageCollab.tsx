@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
 import { createComment } from '@/api/sp3-comment';
 import { CommentsSheet } from './comments/CommentsSheet';
+import { InlineCommentComposer } from './comments/InlineCommentComposer';
 import { useCommentsSync } from './comments/useCommentsSync';
 import { ApiError } from '@/api/types';
 import { useAuth } from '@/app/auth/AuthContext';
@@ -62,6 +63,11 @@ export function DocumentPageCollab() {
   const [pendingDelete, setPendingDelete] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [composing, setComposing] = useState<{
+    anchorId: string;
+    anchorQuote: string;
+    position: { top: number; left: number };
+  } | null>(null);
 
   const awareness = collabStatus.status === 'ready' ? collabStatus.provider.awareness : null;
   const { notify } = useCommentsSync(awareness, documentId);
@@ -75,10 +81,10 @@ export function DocumentPageCollab() {
     },
   });
 
-  // Triggered from the bubble toolbar's Comment button. Captures the current
-  // selection, applies a comment mark with a fresh UUID, and posts the body
-  // entered through a placeholder prompt. If the user cancels or types an
-  // empty body, we roll back the mark we just applied.
+  // Triggered from the bubble toolbar's Comment button. Captures the selection,
+  // applies a comment mark with a fresh UUID, then opens the inline composer
+  // anchored just below the selection. The composer's onSubmit posts the
+  // comment; onCancel rolls back the just-applied mark for that anchor id.
   const handleAddComment = useCallback(() => {
     if (!editor) return;
     const { from, to } = editor.state.selection;
@@ -87,14 +93,44 @@ export function DocumentPageCollab() {
     const anchorQuote = editor.state.doc.textBetween(from, to, ' ').slice(0, 200);
     (editor as unknown as { chain: () => { focus: () => { setMark: (n: string, a: object) => { run: () => boolean } } } })
       .chain().focus().setMark('comment', { id: anchorId, resolved: false }).run();
-    const body = window.prompt('Tulis komentar:');
-    if (!body || !body.trim()) {
-      (editor as unknown as { chain: () => { focus: () => { unsetMark: (n: string) => { run: () => boolean } } } })
-        .chain().focus().unsetMark('comment').run();
-      return;
+    const end = editor.view.coordsAtPos(to);
+    setComposing({
+      anchorId,
+      anchorQuote,
+      position: { top: end.bottom + 8, left: end.left },
+    });
+  }, [editor]);
+
+  const handleComposerSubmit = useCallback((body: string) => {
+    if (!composing) return;
+    postComment.mutate({
+      anchor_id: composing.anchorId,
+      anchor_quote: composing.anchorQuote,
+      body,
+    });
+    setComposing(null);
+  }, [composing, postComment]);
+
+  const handleComposerCancel = useCallback(() => {
+    if (!editor || !composing) { setComposing(null); return; }
+    // Find the range carrying our specific anchor and remove the mark there.
+    let from = -1;
+    let to = -1;
+    editor.state.doc.descendants((node, pos) => {
+      node.marks.forEach((m) => {
+        if (m.type.name === 'comment' && m.attrs.id === composing.anchorId) {
+          if (from === -1) from = pos;
+          to = pos + node.nodeSize;
+        }
+      });
+      return true;
+    });
+    if (from !== -1 && to !== -1) {
+      const tr = editor.state.tr.removeMark(from, to, editor.schema.marks.comment);
+      editor.view.dispatch(tr);
     }
-    postComment.mutate({ anchor_id: anchorId, anchor_quote: anchorQuote, body: body.trim() });
-  }, [editor, postComment]);
+    setComposing(null);
+  }, [editor, composing]);
 
   const isAnchorAlive = useCallback((anchorId: string) => {
     if (!editor) return true;
@@ -269,6 +305,21 @@ export function DocumentPageCollab() {
         destructive
         onConfirm={() => del.mutate()}
       />
+
+      {composing && (
+        <InlineCommentComposer
+          position={composing.position}
+          authorName={user?.username ?? 'Pengguna'}
+          authorColor={userColor(user?.id ?? 0)}
+          onSubmit={handleComposerSubmit}
+          onCancel={handleComposerCancel}
+        />
+      )}
     </PageContainer>
   );
+}
+
+const PALETTE = ['#7c3aed', '#0ea5e9', '#22c55e', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#8b5cf6', '#f97316', '#06b6d4'];
+function userColor(id: number): string {
+  return PALETTE[Math.abs(id) % PALETTE.length];
 }
