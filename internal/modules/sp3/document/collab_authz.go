@@ -12,7 +12,7 @@ var collabWriteRoles = map[string]bool{"drafter": true, "admin_sp3": true}
 // liveViewerRoles can connect read-only to see edits in real-time.
 var collabLiveViewerRoles = map[string]bool{"reviewer": true, "approver": true}
 
-// permissionTier maps the user's effective roles to a coarse connection tier:
+// PermissionTier maps the user's effective roles to a coarse connection tier:
 //
 //   "writer" — may take an editor slot subject to quota
 //   "viewer" — limited to read-only live view
@@ -21,7 +21,7 @@ var collabLiveViewerRoles = map[string]bool{"reviewer": true, "approver": true}
 // Whether a "writer" actually gets editor mode (vs falls back to viewer at
 // capacity) is decided downstream by ClaimEditorSlot, which deduplicates
 // per user — extra tabs from the same writer never consume a new slot.
-func permissionTier(roles []string) string {
+func PermissionTier(roles []string) string {
 	if anyMatch(roles, collabWriteRoles) {
 		return "writer"
 	}

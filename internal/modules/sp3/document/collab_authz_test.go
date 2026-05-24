@@ -18,9 +18,9 @@ func TestPermissionTier(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := permissionTier(c.roles)
+			got := PermissionTier(c.roles)
 			if got != c.want {
-				t.Errorf("permissionTier(%v) = %q, want %q", c.roles, got, c.want)
+				t.Errorf("PermissionTier(%v) = %q, want %q", c.roles, got, c.want)
 			}
 		})
 	}

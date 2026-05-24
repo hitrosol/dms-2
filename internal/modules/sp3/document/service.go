@@ -194,7 +194,7 @@ func (s *Service) VerifyCollabConnection(ctx context.Context, docID, userID int6
 	if err != nil { return nil, err }
 
 	var mode string
-	switch permissionTier(rr.Roles) {
+	switch PermissionTier(rr.Roles) {
 	case "writer":
 		ok, err := s.repo.ClaimEditorSlot(ctx, docID, userID)
 		if err != nil { return nil, err }
