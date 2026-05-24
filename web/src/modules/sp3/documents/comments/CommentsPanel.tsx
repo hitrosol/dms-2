@@ -317,22 +317,28 @@ function ReactionsRow({ row, react }: {
   const has = (e: string) => row.reactions.find((r) => r.emoji === e);
   return (
     <div className="flex flex-wrap items-center gap-1 mt-1.5">
-      {row.reactions.map((r) => (
-        <button
-          key={r.emoji}
-          onClick={() => react.mutate({ cid: row.id, emoji: r.emoji })}
-          className={cn(
-            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs transition-colors',
-            r.reacted_by_me
-              ? 'bg-primary/10 border-primary/30 text-foreground'
-              : 'bg-muted/40 border-transparent hover:bg-muted',
-          )}
-          title={r.reacted_by_me ? 'Klik untuk batalkan reaksi' : 'Klik untuk reaksi'}
-        >
-          <span>{r.emoji}</span>
-          <span className="tabular-nums">{r.count}</span>
-        </button>
-      ))}
+      {row.reactions.map((r) => {
+        const names = r.users.map((u) => u.username);
+        const tooltip = names.length === 0
+          ? ''
+          : `${names.join(', ')} ${r.reacted_by_me ? '(termasuk Anda)' : ''}\nKlik untuk ${r.reacted_by_me ? 'batalkan' : 'tambah'} reaksi`;
+        return (
+          <button
+            key={r.emoji}
+            onClick={() => react.mutate({ cid: row.id, emoji: r.emoji })}
+            className={cn(
+              'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs transition-colors',
+              r.reacted_by_me
+                ? 'bg-primary/10 border-primary/30 text-foreground'
+                : 'bg-muted/40 border-transparent hover:bg-muted',
+            )}
+            title={tooltip}
+          >
+            <span>{r.emoji}</span>
+            <span className="tabular-nums">{r.count}</span>
+          </button>
+        );
+      })}
       <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
         <PopoverTrigger asChild>
           <button

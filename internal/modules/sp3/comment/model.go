@@ -2,13 +2,21 @@ package comment
 
 import "time"
 
+// ReactionUser is one of the users who applied a particular emoji on a
+// comment — surfaced so the UI can show "Reacted by: …" on hover.
+type ReactionUser struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+}
+
 // Reaction is the aggregated view over `sp3_comment_reaction` for one (comment,
-// emoji): how many users picked it, and whether the requesting user is among
-// them so the UI can highlight self-reactions.
+// emoji): how many users picked it, whether the requesting user is among them
+// (so the UI can highlight self-reactions), and the list of usernames.
 type Reaction struct {
-	Emoji       string `json:"emoji"`
-	Count       int    `json:"count"`
-	ReactedByMe bool   `json:"reacted_by_me"`
+	Emoji       string         `json:"emoji"`
+	Count       int            `json:"count"`
+	ReactedByMe bool           `json:"reacted_by_me"`
+	Users       []ReactionUser `json:"users"`
 }
 
 // Comment is the persistence + API shape. ListItem nests Replies for top-level

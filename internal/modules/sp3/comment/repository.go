@@ -125,13 +125,16 @@ func (r *Repository) ListByDoc(ctx context.Context, docID, viewerID int64) ([]Co
 		  COALESCE((
 		    SELECT json_agg(t ORDER BY t.first_at)
 		    FROM (
-		      SELECT emoji,
+		      SELECT r.emoji,
 		             COUNT(*)::int AS count,
-		             bool_or(user_id = $2) AS reacted_by_me,
-		             MIN(created_at) AS first_at
-		      FROM sp3_comment_reaction
-		      WHERE comment_id = c.id
-		      GROUP BY emoji
+		             bool_or(r.user_id = $2) AS reacted_by_me,
+		             MIN(r.created_at) AS first_at,
+		             json_agg(json_build_object('user_id', r.user_id, 'username', cu.username)
+		                      ORDER BY r.created_at) AS users
+		      FROM sp3_comment_reaction r
+		      JOIN core_user cu ON cu.id = r.user_id
+		      WHERE r.comment_id = c.id
+		      GROUP BY r.emoji
 		    ) t
 		  ), '[]'::json) AS reactions
 		FROM sp3_comment c JOIN core_user u ON u.id = c.author_id
