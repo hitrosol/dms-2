@@ -299,7 +299,7 @@ function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
         onOpenChange={setConfirmDelete}
         title="Hapus komentar?"
         description={row.parent_id == null
-          ? 'Komentar ini akan ditandai sebagai dihapus. Balasan tetap terlihat untuk audit.'
+          ? 'Komentar ini akan ditandai sebagai dihapus.'
           : 'Balasan ini akan ditandai sebagai dihapus dan tidak bisa dikembalikan.'}
         confirmLabel="Hapus"
         destructive
