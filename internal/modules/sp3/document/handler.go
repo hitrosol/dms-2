@@ -33,6 +33,7 @@ func (h *Handler) MountDocumentRoutes(r chi.Router) {
 	r.Post("/snapshot", h.createSnapshot)
 	r.Get("/snapshot", h.listSnapshots)
 	r.Get("/snapshot/{sid}", h.getSnapshot)
+	r.Patch("/snapshot/{sid}", h.updateSnapshotLabel)
 	r.Post("/restore/{sid}", h.restoreSnapshot)
 
 	r.Get("/published", h.getPublished)
@@ -210,6 +211,23 @@ func (h *Handler) getSnapshot(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.GetSnapshot(r.Context(), sid, uid)
 	if err != nil { mapErr(w, r, err); return }
 	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) updateSnapshotLabel(w http.ResponseWriter, r *http.Request) {
+	sid, err := idParam(r, "sid")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid snapshot id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	var in struct {
+		Label *string `json:"label"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid json")); return
+	}
+	if err := h.svc.UpdateSnapshotLabel(r.Context(), sid, uid, in.Label); err != nil {
+		mapErr(w, r, err); return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) restoreSnapshot(w http.ResponseWriter, r *http.Request) {

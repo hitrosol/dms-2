@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import * as Y from "yjs";
 import { env } from "./env.js";
+import { scheduleAutoSnapshot } from "./autoSnapshot.js";
 
 const pool = new Pool({ connectionString: env.PG_URL });
 
@@ -46,6 +47,8 @@ export async function onStoreDocument(data: any): Promise<void> {
      VALUES ($1, $2, $3, $4, $5)`,
     [docId, userId, Buffer.from(update), update.byteLength, clientId],
   );
+
+  scheduleAutoSnapshot(docId, userId, env.AUTO_SNAPSHOT_QUIET_MS);
 
   const st = cacheState.get(docId) ?? { updatesSinceRefresh: 0, lastRefresh: Date.now() };
   st.updatesSinceRefresh++;

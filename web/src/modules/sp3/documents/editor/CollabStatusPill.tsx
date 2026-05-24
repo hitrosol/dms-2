@@ -30,7 +30,6 @@ export function CollabStatusPill({ status, mode, peerCount = 0, reason }: Props)
       </Badge>
     );
   }
-  // Solo session — no one else is here, nothing to announce.
-  if (peerCount <= 1) return null;
-  return <Badge variant="secondary">{peerCount}</Badge>;
+  // Editor mode — presence is communicated by avatars; no pill needed.
+  return null;
 }

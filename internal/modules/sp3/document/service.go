@@ -283,6 +283,45 @@ func (s *Service) CreateSnapshot(ctx context.Context, docID, userID int64, in Cr
 	})
 }
 
+// CreateAutoSnapshot is invoked by the collab sidecar after a debounce
+// period of editor inactivity. Bypasses role checks (system-initiated) and
+// no-ops if the latest snapshot already covers the current state.
+func (s *Service) CreateAutoSnapshot(ctx context.Context, docID, userID int64) (*Snapshot, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil { return nil, err }
+	chunks, lastUpdateID, err := s.repo.LoadStateWithReplay(ctx, docID)
+	if err != nil { return nil, err }
+	if lastUpdateID == nil { return nil, nil } // empty doc, nothing to snapshot
+
+	prev, err := s.repo.LatestSnapshotUpdateID(ctx, docID)
+	if err != nil { return nil, err }
+	if prev == *lastUpdateID { return nil, nil } // already covered
+
+	mat, err := s.codec.Materialize(ctx, docID, chunks)
+	if err != nil { return nil, fmt.Errorf("materialize: %w", err) }
+	return s.repo.CreateSnapshot(ctx, SnapshotInput{
+		DocumentID: docID, TakenBy: userID, Kind: "auto", Label: nil,
+		WorkflowStatus: doc.Status,
+		YjsState:       mat.MergedState,
+		ContentJSON:    mat.ContentJSON,
+		LastUpdateID:   lastUpdateID,
+	})
+}
+
+// UpdateSnapshotLabel renames or unlabels (when label is nil/empty) a snapshot.
+// Requires writer role on the doc's workspace — the action is auditable.
+func (s *Service) UpdateSnapshotLabel(ctx context.Context, snapshotID, userID int64, label *string) error {
+	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil { return err }
+	doc, err := s.repo.Get(ctx, sn.DocumentID)
+	if err != nil { return err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
+		return err
+	}
+	if label != nil && *label == "" { label = nil }
+	return s.repo.UpdateSnapshotLabel(ctx, snapshotID, label)
+}
+
 func (s *Service) ListSnapshots(ctx context.Context, docID, userID int64, limit int) ([]SnapshotSummary, error) {
 	doc, err := s.repo.Get(ctx, docID)
 	if err != nil { return nil, err }

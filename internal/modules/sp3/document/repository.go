@@ -360,6 +360,38 @@ func (r *Repository) CreateSnapshot(ctx context.Context, in SnapshotInput) (*Sna
 	return &s, nil
 }
 
+// UpdateSnapshotLabel sets (or clears, when label is nil) the human-readable
+// name attached to a snapshot. Auto snapshots start unlabeled; users can
+// promote one by giving it a name later.
+func (r *Repository) UpdateSnapshotLabel(ctx context.Context, snapshotID int64, label *string) error {
+	tag, err := r.db.Exec(ctx,
+		`UPDATE sp3_document_snapshot SET label = $2 WHERE id = $1`,
+		snapshotID, label)
+	if err != nil { return fmt.Errorf("update snapshot label: %w", err) }
+	if tag.RowsAffected() == 0 { return ErrNotFound }
+	return nil
+}
+
+// LatestSnapshotUpdateID returns the last_update_id of the doc's most recent
+// snapshot (any kind). Returns (0, nil) when the doc has no snapshots yet or
+// when the latest snapshot has a NULL last_update_id (legacy or restore marker).
+//
+// Used by auto-snapshot to skip work when nothing new has happened since the
+// previous snapshot.
+func (r *Repository) LatestSnapshotUpdateID(ctx context.Context, docID int64) (int64, error) {
+	var last sql.NullInt64
+	err := r.db.QueryRow(ctx, `
+		SELECT last_update_id FROM sp3_document_snapshot
+		WHERE document_id = $1
+		ORDER BY taken_at DESC LIMIT 1`, docID).Scan(&last)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil { return 0, fmt.Errorf("latest snapshot update id: %w", err) }
+	if !last.Valid { return 0, nil }
+	return last.Int64, nil
+}
+
 func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) ([]SnapshotSummary, error) {
 	if limit <= 0 || limit > 200 { limit = 50 }
 	rows, err := r.db.Query(ctx, `

@@ -25,6 +25,8 @@ services:
       PG_URL: postgres://sp3_collab_writer:${COLLAB_PG_PASSWORD}@postgres:5432/dms?sslmode=disable
       GO_BASE_URL: http://host.docker.internal:8080
       INTERNAL_TOKEN: ${COLLAB_INTERNAL_TOKEN}
+      HEARTBEAT_INTERVAL_MS: ${HEARTBEAT_INTERVAL_MS:-10000}
+      AUTO_SNAPSHOT_QUIET_MS: ${AUTO_SNAPSHOT_QUIET_MS:-300000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

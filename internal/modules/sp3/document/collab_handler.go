@@ -40,6 +40,7 @@ func (h *CollabHandler) Mount(r chi.Router) {
 	r.Post("/verify", h.verify)
 	r.Post("/release", h.release)
 	r.Post("/heartbeat", h.heartbeat)
+	r.Post("/auto-snapshot", h.autoSnapshot)
 }
 
 type verifyRequest struct {
@@ -120,6 +121,24 @@ func (h *CollabHandler) release(w http.ResponseWriter, r *http.Request) {
 
 type heartbeatRequest struct {
 	Sessions map[int64]map[int64]int `json:"sessions"`
+}
+
+type autoSnapshotRequest struct {
+	DocID  int64 `json:"doc_id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (h *CollabHandler) autoSnapshot(w http.ResponseWriter, r *http.Request) {
+	var in autoSnapshotRequest
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid json"))
+		return
+	}
+	if _, err := h.svc.CreateAutoSnapshot(r.Context(), in.DocID, in.UserID); err != nil {
+		apierror.Write(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *CollabHandler) heartbeat(w http.ResponseWriter, r *http.Request) {

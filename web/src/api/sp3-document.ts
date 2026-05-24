@@ -48,6 +48,13 @@ export async function getSnapshot(documentId: number, snapshotId: number): Promi
   return api<Snapshot>(`/sp3/document/${documentId}/snapshot/${snapshotId}`);
 }
 
+export async function renameSnapshot(documentId: number, snapshotId: number, label: string | null): Promise<void> {
+  await api<void>(`/sp3/document/${documentId}/snapshot/${snapshotId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ label }),
+  });
+}
+
 export async function restoreSnapshot(documentId: number, snapshotId: number): Promise<Snapshot> {
   return api<Snapshot>(`/sp3/document/${documentId}/restore/${snapshotId}`, {
     method: 'POST',
