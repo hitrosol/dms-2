@@ -21,7 +21,11 @@ function jsonFromXmlFragment(frag: Y.XmlFragment): unknown {
   const children: unknown[] = [];
   frag.forEach((child) => {
     if (child instanceof Y.XmlElement) children.push(jsonFromXmlElement(child));
-    else if (child instanceof Y.XmlText) children.push({ type: "text", text: child.toString() });
+    else if (child instanceof Y.XmlText) {
+      const text = child.toString();
+      // ProseMirror/TipTap schema: text nodes must have non-empty text.
+      if (text.length > 0) children.push({ type: "text", text });
+    }
   });
   return { type: "doc", content: children };
 }
@@ -33,13 +37,15 @@ function jsonFromXmlElement(el: Y.XmlElement): unknown {
   el.forEach((child) => {
     if (child instanceof Y.XmlElement) content.push(jsonFromXmlElement(child));
     else if (child instanceof Y.XmlText) {
+      const text = child.toString();
+      if (text.length === 0) return; // skip — TipTap rejects empty text nodes
       const marks: unknown[] = [];
       for (const [k, v] of Object.entries(child.getAttributes())) {
         if (v === true || (typeof v === "object" && v !== null)) {
           marks.push({ type: k, attrs: typeof v === "object" ? v : undefined });
         }
       }
-      const node: Record<string, unknown> = { type: "text", text: child.toString() };
+      const node: Record<string, unknown> = { type: "text", text };
       if (marks.length) node.marks = marks;
       content.push(node);
     }

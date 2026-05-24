@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { editorExtensions } from './extensions';
@@ -9,20 +10,46 @@ interface Props {
   snapshotId: number;
 }
 
+// Older snapshots (pre-tiptapSerializer fix) embed empty {type:"text", text:""}
+// nodes which TipTap rejects. Strip them recursively so legacy data still
+// renders cleanly.
+function sanitizeContent(node: unknown): unknown {
+  if (!node || typeof node !== 'object') return node;
+  const n = node as Record<string, unknown>;
+  if (n.type === 'text' && (typeof n.text !== 'string' || n.text.length === 0)) {
+    return null;
+  }
+  if (Array.isArray(n.content)) {
+    const cleaned = n.content.map(sanitizeContent).filter((c): c is object => c !== null);
+    return { ...n, content: cleaned };
+  }
+  return n;
+}
+
 export function SnapshotPreview({ docId, snapshotId }: Props) {
   const q = useQuery({
     queryKey: ['sp3-snapshot', docId, snapshotId],
     queryFn: () => getSnapshot(docId, snapshotId),
   });
 
+  // useMemo so the editor's [content] dep array gets a stable reference
+  // across renders — otherwise sanitizeContent's spread returns a new object
+  // each render and triggers an infinite re-create loop.
+  const content = useMemo(
+    () => (q.data?.content_json != null
+      ? (sanitizeContent(q.data.content_json) as object | null)
+      : null),
+    [q.data?.content_json],
+  );
+
   const editor = useEditor(
     {
       extensions: editorExtensions,
       editable: false,
       immediatelyRender: false,
-      content: (q.data?.content_json as object | undefined) ?? null,
+      content,
     },
-    [q.data?.content_json],
+    [content],
   );
 
   if (q.isLoading) {
