@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/ui/button';
-import { Send } from 'lucide-react';
 
 interface Props {
   /** Viewport-relative coords; the popover is `position: fixed`. */
@@ -58,21 +56,22 @@ export function InlineCommentComposer({ position, authorName, authorColor, onSub
       <textarea
         ref={textRef}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => {
+          setBody(e.target.value);
+          // Auto-grow: reset height then match content. Single row by default;
+          // Shift+Enter expands.
+          const el = e.target as HTMLTextAreaElement;
+          el.style.height = 'auto';
+          el.style.height = `${el.scrollHeight}px`;
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
           else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
         }}
-        placeholder="Tulis komentar…"
-        rows={3}
-        className="w-full text-sm bg-transparent border-0 outline-none resize-none placeholder:text-muted-foreground/60"
+        placeholder="Tulis komentar… (Enter kirim, Shift+Enter baris baru)"
+        rows={1}
+        className="w-full text-sm bg-transparent border-0 outline-none resize-none placeholder:text-muted-foreground/60 leading-snug"
       />
-      <div className="flex justify-end">
-        <Button size="sm" onClick={submit} disabled={!body.trim()}>
-          <Send className="h-3.5 w-3.5 mr-1" />
-          Kirim
-        </Button>
-      </div>
     </div>
   );
 }
