@@ -10,6 +10,7 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import Placeholder from '@tiptap/extension-placeholder';
 import { SlashCommand } from './SlashCommand';
+import { CommentMark } from '../comments/CommentMark';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import type { Doc as YDoc } from 'yjs';
@@ -42,6 +43,7 @@ export const editorExtensions = [
     },
   }),
   SlashCommand,
+  CommentMark,
   DiffNew,
 ];
 
@@ -83,8 +85,13 @@ export function collabExtensions(opts: {
       },
     }),
     SlashCommand,
+    CommentMark,
     DiffNew,
     Collaboration.configure({ document: opts.doc }),
     CollaborationCursor.configure({ provider: opts.provider, user: opts.user }),
   ];
 }
+
+// publishedExtensions = editorExtensions minus CommentMark (user-biasa never
+// sees comment styling in PublishedView).
+export const publishedExtensions = editorExtensions.filter((e) => e.name !== 'comment');

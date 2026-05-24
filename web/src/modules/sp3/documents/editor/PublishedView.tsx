@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEditor, EditorContent } from '@tiptap/react';
-import { editorExtensions } from './extensions';
+import { publishedExtensions } from './extensions';
 import { Badge } from '@/ui/badge';
 import { getPublishedDocument } from '@/api/sp3-document';
 import { ApiError } from '@/api/types';
@@ -18,7 +18,7 @@ export function PublishedView({ docId }: Props) {
 
   const editor = useEditor(
     {
-      extensions: editorExtensions,
+      extensions: publishedExtensions,
       editable: false,
       immediatelyRender: false,
       content: (q.data?.content_json as object | undefined) ?? null,

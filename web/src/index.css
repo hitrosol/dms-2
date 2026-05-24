@@ -128,3 +128,17 @@
   color: hsl(var(--muted-foreground));
   text-decoration: line-through;
 }
+
+/* TipTap comment mark — anchored inline highlight. Resolved threads desaturate
+   so the eye is drawn to active conversations. */
+.ProseMirror .sp3-comment {
+  background-color: rgba(250, 204, 21, 0.22);  /* yellow-400 / 22% */
+  border-bottom: 1.5px dotted rgba(202, 138, 4, 0.7);  /* yellow-700 */
+  cursor: pointer;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.ProseMirror .sp3-comment-resolved {
+  background-color: rgba(148, 163, 184, 0.18);  /* slate-400 / 18% */
+  border-bottom: none;
+}
