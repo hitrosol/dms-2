@@ -2,47 +2,82 @@ import * as http from "node:http";
 import * as Y from "yjs";
 import { env } from "./env.js";
 import { tiptapJSONFromYjsXml } from "./tiptapSerializer.js";
+import { tiptapJSONWithDiff, type AuthorMap } from "./diff.js";
 
 // Listens on an internal-only HTTP port (separate from Hocuspocus WS port).
 // Called by Go's HTTPYjsCodec to convert Yjs state → TipTap JSON.
 export function startMaterializeServer(port: number) {
   http.createServer(async (req, res) => {
-    if (req.method !== "POST" || req.url !== "/internal/materialize") {
-      res.statusCode = 404; res.end(); return;
-    }
+    if (req.method !== "POST") { res.statusCode = 404; res.end(); return; }
     if (req.headers["x-internal-token"] !== env.INTERNAL_TOKEN) {
       res.statusCode = 403; res.end("forbidden"); return;
     }
     try {
-      const body = await readBody(req);
-      const parsed = JSON.parse(body);
-      const doc = new Y.Doc();
-      // Preferred: chunks[] = each Yjs update binary, base64. They must be
-      // applied sequentially via Y.applyUpdate — Yjs updates are NOT byte-
-      // concatenable.
-      const chunks: string[] = Array.isArray(parsed.chunks) ? parsed.chunks : [];
-      for (const b64 of chunks) {
-        if (!b64) continue;
-        const bytes = Buffer.from(b64, "base64");
-        if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
-      }
-      // Backward-compat: legacy single-blob yjs_state (only valid when caller
-      // truly has a single merged update; do NOT pass raw cache+oplog concat).
-      if (parsed.yjs_state && chunks.length === 0) {
-        const bytes = Buffer.from(parsed.yjs_state, "base64");
-        if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
-      }
-      const tiptap = tiptapJSONFromYjsXml(doc);
-      const merged = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
-      res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ content_json: tiptap, merged_state: merged }));
+      if (req.url === "/internal/materialize") return handleMaterialize(req, res);
+      if (req.url === "/internal/diff") return handleDiff(req, res);
+      res.statusCode = 404; res.end();
     } catch (err: any) {
-      console.error("materialize error", err);
+      console.error("materialize server error", err);
       res.statusCode = 500; res.end(String(err?.message ?? err));
     }
   }).listen(port, "0.0.0.0", () => {
     console.log(`materialize endpoint listening on :${port}`);
   });
+}
+
+async function handleMaterialize(req: http.IncomingMessage, res: http.ServerResponse) {
+  const body = await readBody(req);
+  const parsed = JSON.parse(body);
+  const doc = new Y.Doc();
+  const chunks: string[] = Array.isArray(parsed.chunks) ? parsed.chunks : [];
+  for (const b64 of chunks) {
+    if (!b64) continue;
+    const bytes = Buffer.from(b64, "base64");
+    if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
+  }
+  if (parsed.yjs_state && chunks.length === 0) {
+    const bytes = Buffer.from(parsed.yjs_state, "base64");
+    if (bytes.length > 0) Y.applyUpdate(doc, new Uint8Array(bytes));
+  }
+  const tiptap = tiptapJSONFromYjsXml(doc);
+  const merged = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify({ content_json: tiptap, merged_state: merged }));
+}
+
+// /internal/diff body shape:
+//   { chunks:       ["<base64>", ...],   // current snapshot state (single chunk OK)
+//     prev_chunks:  ["<base64>", ...],   // previous snapshot state, empty array if first
+//     authors:      { "<clientID>": { user_id, username, color } } }
+//
+// Response: { content_json } — same TipTap shape as /materialize but text
+// runs inserted after prev's state vector carry an extra `diffNew` mark.
+async function handleDiff(req: http.IncomingMessage, res: http.ServerResponse) {
+  const body = await readBody(req);
+  const parsed = JSON.parse(body);
+
+  const cur = new Y.Doc();
+  for (const b64 of (parsed.chunks ?? []) as string[]) {
+    if (!b64) continue;
+    const bytes = Buffer.from(b64, "base64");
+    if (bytes.length > 0) Y.applyUpdate(cur, new Uint8Array(bytes));
+  }
+  const prev = new Y.Doc();
+  for (const b64 of (parsed.prev_chunks ?? []) as string[]) {
+    if (!b64) continue;
+    const bytes = Buffer.from(b64, "base64");
+    if (bytes.length > 0) Y.applyUpdate(prev, new Uint8Array(bytes));
+  }
+
+  const authors: AuthorMap = new Map();
+  const rawAuthors = (parsed.authors ?? {}) as Record<string, { user_id: number; username: string; color: string }>;
+  for (const [k, v] of Object.entries(rawAuthors)) {
+    authors.set(Number(k), { userId: v.user_id, username: v.username, color: v.color });
+  }
+
+  const tiptap = tiptapJSONWithDiff(cur, prev, authors);
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify({ content_json: tiptap }));
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {

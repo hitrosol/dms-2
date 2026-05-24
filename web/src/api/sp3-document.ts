@@ -48,6 +48,15 @@ export async function getSnapshot(documentId: number, snapshotId: number): Promi
   return api<Snapshot>(`/sp3/document/${documentId}/snapshot/${snapshotId}`);
 }
 
+export interface SnapshotDiff {
+  snapshot: Snapshot;
+  content_json: unknown;
+}
+
+export async function getSnapshotDiff(documentId: number, snapshotId: number): Promise<SnapshotDiff> {
+  return api<SnapshotDiff>(`/sp3/document/${documentId}/snapshot/${snapshotId}/diff`);
+}
+
 export async function renameSnapshot(documentId: number, snapshotId: number, label: string | null): Promise<void> {
   await api<void>(`/sp3/document/${documentId}/snapshot/${snapshotId}`, {
     method: 'PATCH',

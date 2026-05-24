@@ -1,5 +1,6 @@
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
+import { DiffNew } from './DiffNewMark';
 import TaskList from '@tiptap/extension-task-list';
 import { ResizableImage } from './ImageResizable';
 import TaskItem from '@tiptap/extension-task-item';
@@ -41,6 +42,7 @@ export const editorExtensions = [
     },
   }),
   SlashCommand,
+  DiffNew,
 ];
 
 // For collab mode, History must be disabled — Yjs owns undo/redo through
@@ -81,6 +83,7 @@ export function collabExtensions(opts: {
       },
     }),
     SlashCommand,
+    DiffNew,
     Collaboration.configure({ document: opts.doc }),
     CollaborationCursor.configure({ provider: opts.provider, user: opts.user }),
   ];

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { editorExtensions } from './extensions';
 import { Skeleton } from '@/ui/skeleton';
-import { getSnapshot } from '@/api/sp3-document';
+import { getSnapshotDiff } from '@/api/sp3-document';
 
 interface Props {
   docId: number;
@@ -28,8 +28,8 @@ function sanitizeContent(node: unknown): unknown {
 
 export function SnapshotPreview({ docId, snapshotId }: Props) {
   const q = useQuery({
-    queryKey: ['sp3-snapshot', docId, snapshotId],
-    queryFn: () => getSnapshot(docId, snapshotId),
+    queryKey: ['sp3-snapshot-diff', docId, snapshotId],
+    queryFn: () => getSnapshotDiff(docId, snapshotId),
   });
 
   // useMemo so the editor's [content] dep array gets a stable reference

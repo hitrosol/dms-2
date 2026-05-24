@@ -57,14 +57,24 @@ type Snapshot struct {
 	LastUpdateID   *int64          `json:"last_update_id,omitempty"`
 }
 
+// SnapshotContributor is a user who authored at least one op-log update in
+// the window covered by this snapshot (between the previous snapshot's
+// last_update_id and this one's). Surfaced so the history list can show who
+// participated in the changes captured by each version.
+type SnapshotContributor struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+}
+
 // SnapshotSummary is the lighter row returned by list endpoints — no payload.
 type SnapshotSummary struct {
-	ID             int64     `json:"id"`
-	TakenBy        int64     `json:"taken_by"`
-	TakenAt        time.Time `json:"taken_at"`
-	Kind           string    `json:"kind"`
-	Label          *string   `json:"label,omitempty"`
-	WorkflowStatus string    `json:"workflow_status"`
+	ID             int64                 `json:"id"`
+	TakenBy        int64                 `json:"taken_by"`
+	TakenAt        time.Time             `json:"taken_at"`
+	Kind           string                `json:"kind"`
+	Label          *string               `json:"label,omitempty"`
+	WorkflowStatus string                `json:"workflow_status"`
+	Contributors   []SnapshotContributor `json:"contributors"`
 }
 
 // CreateSnapshotInput is the body accepted by the snapshot endpoint.

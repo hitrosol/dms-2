@@ -30,6 +30,11 @@ export interface DocumentLoad {
   yjs_state: string;
 }
 
+export interface SnapshotContributor {
+  user_id: number;
+  username: string;
+}
+
 export interface SnapshotSummary {
   id: number;
   taken_by: number;
@@ -37,6 +42,7 @@ export interface SnapshotSummary {
   kind: "manual" | "transition" | "auto";
   label?: string;
   workflow_status: string;
+  contributors: SnapshotContributor[];
 }
 
 export interface Snapshot extends SnapshotSummary {

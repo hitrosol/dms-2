@@ -40,12 +40,16 @@ export function useCollabDoc(docId: number): CollabStatus {
 
         const wsBase = (import.meta as unknown as { env: Record<string, string> }).env?.VITE_COLLAB_WS_URL
                     ?? `ws://${location.hostname}:1234`;
+        // HocuspocusProvider has no `parameters` option — append the clientID
+        // directly to the WebSocket URL so the sidecar auth handler can
+        // extract it via requestParameters.get("clientId").
+        const sep = wsBase.includes('?') ? '&' : '?';
+        const wsUrl = `${wsBase}${sep}clientId=${doc.clientID}`;
 
         provider = new HocuspocusProvider({
-          url: wsBase,
+          url: wsUrl,
           name: `doc-${docId}`,
           document: doc,
-          parameters: { clientId: String(doc.clientID) },
         } as HocuspocusProviderConfiguration);
 
         provider.on('authenticated', () => {

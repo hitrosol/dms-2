@@ -360,6 +360,56 @@ func (r *Repository) CreateSnapshot(ctx context.Context, in SnapshotInput) (*Sna
 	return &s, nil
 }
 
+// GetPreviousSnapshot returns the snapshot taken immediately before the
+// given one for the same doc. Returns (nil, nil) when this is the oldest
+// snapshot in the doc.
+func (r *Repository) GetPreviousSnapshot(ctx context.Context, snapshotID int64) (*Snapshot, error) {
+	var s Snapshot
+	err := r.db.QueryRow(ctx, `
+		SELECT id, document_id, taken_by, taken_at, kind::text, label,
+		       workflow_status::text, yjs_state, content_json, last_update_id
+		FROM sp3_document_snapshot
+		WHERE document_id = (SELECT document_id FROM sp3_document_snapshot WHERE id = $1)
+		  AND taken_at < (SELECT taken_at FROM sp3_document_snapshot WHERE id = $1)
+		ORDER BY taken_at DESC LIMIT 1`, snapshotID).
+		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil { return nil, err }
+	return &s, nil
+}
+
+// ClientAuthor pairs the per-user identity columns we need for diff
+// attribution. Built by a single query over the op log so the sidecar can
+// map item.id.client → who actually edited.
+type ClientAuthor struct {
+	UserID   int64
+	Username string
+}
+
+// ListClientUserMap returns the mapping of Yjs clientID → user for every
+// distinct client that has ever written to the doc. Used by the diff
+// endpoint to attribute insertions to a human author + color.
+func (r *Repository) ListClientUserMap(ctx context.Context, docID int64) (map[int64]ClientAuthor, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT ON (u.client_id) u.client_id, u.user_id, c.username
+		FROM sp3_document_yjs_update u
+		JOIN core_user c ON c.id = u.user_id
+		WHERE u.document_id = $1 AND u.client_id IS NOT NULL`, docID)
+	if err != nil { return nil, fmt.Errorf("client user map: %w", err) }
+	defer rows.Close()
+	out := map[int64]ClientAuthor{}
+	for rows.Next() {
+		var clientID, userID int64
+		var username string
+		if err := rows.Scan(&clientID, &userID, &username); err != nil { return nil, err }
+		out[clientID] = ClientAuthor{UserID: userID, Username: username}
+	}
+	return out, rows.Err()
+}
+
 // UpdateSnapshotLabel sets (or clears, when label is nil) the human-readable
 // name attached to a snapshot. Auto snapshots start unlabeled; users can
 // promote one by giving it a name later.
@@ -392,19 +442,47 @@ func (r *Repository) LatestSnapshotUpdateID(ctx context.Context, docID int64) (i
 	return last.Int64, nil
 }
 
+// ListSnapshots returns snapshots for a doc, newest first, each enriched
+// with the distinct users who authored op-log updates in the window covered
+// by that snapshot. Window = (prev_snapshot.last_update_id, this.last_update_id].
+// Restore markers (last_update_id IS NULL) have no contributors.
 func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) ([]SnapshotSummary, error) {
 	if limit <= 0 || limit > 200 { limit = 50 }
 	rows, err := r.db.Query(ctx, `
-		SELECT id, taken_by, taken_at, kind::text, label, workflow_status::text
-		FROM sp3_document_snapshot WHERE document_id = $1
-		ORDER BY taken_at DESC LIMIT $2`, docID, limit)
+		SELECT s.id, s.taken_by, s.taken_at, s.kind::text, s.label, s.workflow_status::text,
+		  COALESCE((
+		    SELECT json_agg(json_build_object('user_id', x.user_id, 'username', x.username)
+		                    ORDER BY x.username)
+		    FROM (
+		      SELECT DISTINCT u.user_id, cu.username
+		      FROM sp3_document_yjs_update u
+		      JOIN core_user cu ON cu.id = u.user_id
+		      WHERE u.document_id = s.document_id
+		        AND s.last_update_id IS NOT NULL
+		        AND u.id <= s.last_update_id
+		        AND u.id > COALESCE((
+		          SELECT last_update_id FROM sp3_document_snapshot
+		          WHERE document_id = s.document_id
+		            AND taken_at < s.taken_at
+		            AND last_update_id IS NOT NULL
+		          ORDER BY taken_at DESC LIMIT 1
+		        ), 0)
+		    ) x
+		  ), '[]'::json) AS contributors
+		FROM sp3_document_snapshot s
+		WHERE s.document_id = $1
+		ORDER BY s.taken_at DESC LIMIT $2`, docID, limit)
 	if err != nil { return nil, err }
 	defer rows.Close()
 	out := []SnapshotSummary{}
 	for rows.Next() {
 		var s SnapshotSummary
-		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus); err != nil {
+		var contribJSON []byte
+		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus, &contribJSON); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal(contribJSON, &s.Contributors); err != nil {
+			return nil, fmt.Errorf("unmarshal contributors: %w", err)
 		}
 		out = append(out, s)
 	}

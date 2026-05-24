@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -48,6 +49,7 @@ type RoleResolver interface {
 // roundtrip; tests can supply a fake.
 type Materializer interface {
 	Materialize(ctx context.Context, docID int64, chunks [][]byte) (*MaterializeDoc, error)
+	MaterializeDiff(ctx context.Context, chunks, prevChunks [][]byte, authors map[int64]AuthorInfo) (json.RawMessage, error)
 }
 
 type Service struct {
@@ -329,6 +331,53 @@ func (s *Service) ListSnapshots(ctx context.Context, docID, userID int64, limit 
 		return nil, err
 	}
 	return s.repo.ListSnapshots(ctx, docID, limit)
+}
+
+// SnapshotDiff is the per-author annotated view of a snapshot's content,
+// computed against the immediately-preceding snapshot. Inserted text runs
+// carry a diffNew mark with the author's username + color so the frontend
+// can highlight them.
+type SnapshotDiff struct {
+	Snapshot    *Snapshot       `json:"snapshot"`
+	ContentJSON json.RawMessage `json:"content_json"`
+}
+
+func (s *Service) GetSnapshotDiff(ctx context.Context, snapshotID, userID int64) (*SnapshotDiff, error) {
+	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil { return nil, err }
+	doc, err := s.repo.Get(ctx, sn.DocumentID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+
+	prev, err := s.repo.GetPreviousSnapshot(ctx, snapshotID)
+	if err != nil { return nil, err }
+
+	clientMap, err := s.repo.ListClientUserMap(ctx, sn.DocumentID)
+	if err != nil { return nil, err }
+	authors := make(map[int64]AuthorInfo, len(clientMap))
+	for cid, ca := range clientMap {
+		authors[cid] = AuthorInfo{
+			UserID:   ca.UserID,
+			Username: ca.Username,
+			Color:    pickColor(ca.UserID),
+		}
+	}
+
+	chunks := [][]byte{}
+	if len(sn.YjsState) > 0 { chunks = append(chunks, sn.YjsState) }
+	prevChunks := [][]byte{}
+	if prev != nil && len(prev.YjsState) > 0 { prevChunks = append(prevChunks, prev.YjsState) }
+
+	enriched, err := s.codec.MaterializeDiff(ctx, chunks, prevChunks, authors)
+	if err != nil { return nil, fmt.Errorf("materialize diff: %w", err) }
+
+	// Strip yjs_state from the snapshot we hand back — caller only needs the
+	// metadata + the enriched content.
+	out := *sn
+	out.YjsState = nil
+	return &SnapshotDiff{Snapshot: &out, ContentJSON: enriched}, nil
 }
 
 func (s *Service) GetSnapshot(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {

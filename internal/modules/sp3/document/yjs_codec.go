@@ -64,6 +64,55 @@ type MaterializeDoc struct {
 	ContentJSON json.RawMessage
 }
 
+// AuthorInfo describes a Yjs client's authoring user, sent to the sidecar
+// so the diff serializer can stamp insertions with username + color.
+type AuthorInfo struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+	Color    string `json:"color"`
+}
+
+type diffRequest struct {
+	Chunks     [][]byte               `json:"chunks"`
+	PrevChunks [][]byte               `json:"prev_chunks"`
+	Authors    map[string]AuthorInfo  `json:"authors"`
+}
+
+type diffResponse struct {
+	ContentJSON json.RawMessage `json:"content_json"`
+}
+
+// MaterializeDiff sends current + previous snapshot states alongside the
+// clientID → author map, and gets back TipTap JSON enriched with diffNew
+// marks on text inserted after prev's state vector.
+func (c *HTTPYjsCodec) MaterializeDiff(ctx context.Context, chunks, prevChunks [][]byte, authors map[int64]AuthorInfo) (json.RawMessage, error) {
+	// JSON keys must be strings → stringify the clientID.
+	strKeyed := make(map[string]AuthorInfo, len(authors))
+	for k, v := range authors {
+		strKeyed[fmt.Sprintf("%d", k)] = v
+	}
+	payload, err := json.Marshal(diffRequest{Chunks: chunks, PrevChunks: prevChunks, Authors: strKeyed})
+	if err != nil { return nil, err }
+
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/diff", bytes.NewReader(payload))
+	if err != nil { return nil, err }
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Internal-Token", c.Token)
+
+	resp, err := c.Client.Do(req)
+	if err != nil { return nil, fmt.Errorf("collab diff: %w", err) }
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("collab diff status %d: %s", resp.StatusCode, body)
+	}
+	var out diffResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode diff: %w", err)
+	}
+	return out.ContentJSON, nil
+}
+
 // Materialize sends the per-chunk Yjs state to Hocuspocus, which applies
 // each chunk sequentially into a fresh Y.Doc and returns both the merged
 // single update binary and the TipTap JSON representation.

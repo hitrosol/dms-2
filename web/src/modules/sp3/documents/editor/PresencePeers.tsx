@@ -35,7 +35,9 @@ export function PresencePeers({ peers }: Props) {
     }
     byUser.set(u.id, { userId: u.id, name: u.name, color: u.color, mode: u.mode, tabs: 1 });
   });
-  if (byUser.size === 0) return null;
+  // Solo session — only the current user is connected. Don't bother showing
+  // their own avatar (no one to be aware of).
+  if (byUser.size <= 1) return null;
 
   return (
     <div className="flex -space-x-2">
