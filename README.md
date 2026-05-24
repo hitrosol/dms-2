@@ -99,7 +99,8 @@ Both are wired through `docker-compose.yml` — set them in your shell or
 ```powershell
 go test ./...                       # unit tests
 go test -tags=integration ./...     # integration tests (requires Docker)
-cd web && npm run test:e2e          # E2E (requires server running)
+make seed-e2e                       # provision E2E fixtures (idempotent)
+make e2e-full                       # full E2E loop (db + collab + build + test)
 ```
 
 ## Production build

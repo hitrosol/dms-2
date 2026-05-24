@@ -51,6 +51,28 @@ dev-full: db-up web-embed
 e2e:
 	cd web && npm run test:e2e
 
+seed-e2e:
+	go run ./cmd/seed-e2e
+
+# Full E2E loop. Brings up DB + collab sidecar, builds + embeds the frontend,
+# seeds fixtures, runs Go server, kicks off Playwright, then cleans up.
+# Reduces auto-snapshot debounce so the snapshot spec sees a fresh row.
+e2e-full: db-up collab-up web-embed seed-e2e
+	@echo ">> recreating collab with short auto-snapshot debounce"
+	@AUTO_SNAPSHOT_QUIET_MS=3000 docker compose up -d collab --force-recreate
+	@sleep 3
+	@echo ">> starting Go server in background"
+	@(set -a && . ./.env && set +a && \
+	  COLLAB_MATERIALIZE_URL=http://localhost:1235 \
+	  go run ./cmd/server) & \
+	  echo $$! > /tmp/dms2-e2e-server.pid
+	@sleep 4
+	@cd web && npm run test:e2e ; ret=$$? ; \
+	  kill `cat /tmp/dms2-e2e-server.pid` 2>/dev/null ; \
+	  rm -f /tmp/dms2-e2e-server.pid ; \
+	  docker compose up -d collab --force-recreate ; \
+	  exit $$ret
+
 .PHONY: collab-build collab-up collab-down dev-collab
 
 collab-build:
