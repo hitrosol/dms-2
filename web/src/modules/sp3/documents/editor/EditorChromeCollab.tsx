@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 
 interface Props {
   docId: number;
-  currentUser: { name: string };
+  currentUser: { id: number; name: string };
   className?: string;
   topSlot?: ReactNode;
   onEditorReady?: (editor: Editor) => void;
@@ -49,7 +49,7 @@ interface ReadyProps {
   doc: YDoc;
   provider: HocuspocusProvider;
   editable: boolean;
-  currentUser: { name: string };
+  currentUser: { id: number; name: string };
   className?: string;
   topSlot?: ReactNode;
   onEditorReady?: (editor: Editor) => void;
@@ -68,7 +68,7 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
       extensions: collabExtensions({
         doc,
         provider,
-        user: { name: currentUser.name, color: userColor },
+        user: { id: currentUser.id, name: currentUser.name, color: userColor },
       }),
       editable,
       immediatelyRender: false,

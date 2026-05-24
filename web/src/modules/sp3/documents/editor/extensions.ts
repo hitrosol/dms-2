@@ -51,7 +51,7 @@ export const editorExtensions = [
 export function collabExtensions(opts: {
   doc: YDoc;
   provider: HocuspocusProvider;
-  user: { name: string; color: string };
+  user: { id: number; name: string; color: string };
 }) {
   return [
     StarterKit.configure({

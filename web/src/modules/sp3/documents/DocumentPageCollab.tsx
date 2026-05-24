@@ -128,7 +128,17 @@ export function DocumentPageCollab() {
   }
 
   // Editor / live-viewer path -------------------------------------------------
-  const peerCount = collabStatus.status === 'ready' ? collabStatus.peers.size : 0;
+  // Dedupe awareness states by user.id — the same user opening multiple tabs
+  // broadcasts multiple awareness rows but should count as one person.
+  const peerCount = (() => {
+    if (collabStatus.status !== 'ready') return 0;
+    const ids = new Set<number>();
+    collabStatus.peers.forEach((state) => {
+      const u = (state as { user?: { id?: number } }).user;
+      if (u?.id != null) ids.add(u.id);
+    });
+    return ids.size;
+  })();
 
   return (
     <PageContainer>
@@ -170,7 +180,7 @@ export function DocumentPageCollab() {
         <EditorChromeCollab
           key={reloadKey}
           docId={documentId}
-          currentUser={{ name: user?.username ?? 'Pengguna' }}
+          currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
           onCollabStatus={setCollabStatus}
         />
       </Card>
