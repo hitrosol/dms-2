@@ -79,8 +79,8 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
       )}
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="sm">
-            <History className="h-4 w-4 mr-1" /> Riwayat
+          <Button variant="ghost" size="icon" title="Riwayat versi" aria-label="Riwayat versi">
+            <History className="h-4 w-4" />
           </Button>
         </SheetTrigger>
         <SheetContent className="w-full sm:max-w-4xl p-0 flex flex-col">

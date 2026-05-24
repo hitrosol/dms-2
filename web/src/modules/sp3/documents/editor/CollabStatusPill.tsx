@@ -1,5 +1,5 @@
 import { Badge } from '@/ui/badge';
-import { Loader2, Users, Eye, AlertCircle } from 'lucide-react';
+import { Loader2, Eye, AlertCircle } from 'lucide-react';
 
 interface Props {
   status: 'loading' | 'ready' | 'denied';
@@ -30,9 +30,7 @@ export function CollabStatusPill({ status, mode, peerCount = 0, reason }: Props)
       </Badge>
     );
   }
-  return (
-    <Badge variant="secondary">
-      <Users className="h-3 w-3 mr-1" /> Tersambung • {peerCount} orang
-    </Badge>
-  );
+  // Solo session — no one else is here, nothing to announce.
+  if (peerCount <= 1) return null;
+  return <Badge variant="secondary">{peerCount}</Badge>;
 }
