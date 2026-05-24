@@ -3,6 +3,7 @@ import { onAuthenticate } from "./auth.js";
 import { onLoadDocument, onStoreDocument } from "./persistence.js";
 import { onDisconnect } from "./editorTracking.js";
 import { startMaterializeServer } from "./materialize.js";
+import { startHeartbeat } from "./heartbeat.js";
 import { env } from "./env.js";
 
 const server = Server.configure({
@@ -20,3 +21,7 @@ console.log(`Hocuspocus WS listening on :${env.PORT}`);
 
 // Separate port for the internal HTTP materialize endpoint.
 startMaterializeServer(env.PORT + 1);
+
+// Periodic reconcile so leaked editor counts (sidecar restart, missed
+// onDisconnect) self-heal within HEARTBEAT_INTERVAL_MS.
+startHeartbeat(server, env.HEARTBEAT_INTERVAL_MS);

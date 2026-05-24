@@ -114,6 +114,39 @@ func (r *Repository) ResetEditorCount(ctx context.Context, docID int64, count in
 	return err
 }
 
+// ReconcileEditorCounts applies an authoritative snapshot from Hocuspocus:
+// docs in `counts` get their value set; every other doc with a non-zero
+// counter is zeroed. This recovers from sidecar restarts (where in-memory
+// tracking was lost) and from missed onDisconnect calls.
+//
+// Single-sidecar assumption: caller is the only source of truth. If we ever
+// scale to multiple Hocuspocus instances, this must change.
+func (r *Repository) ReconcileEditorCounts(ctx context.Context, counts map[int64]int) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil { return fmt.Errorf("reconcile begin: %w", err) }
+	defer tx.Rollback(ctx)
+
+	keepIDs := make([]int64, 0, len(counts))
+	for id := range counts { keepIDs = append(keepIDs, id) }
+	if _, err := tx.Exec(ctx,
+		`UPDATE sp3_document SET active_editor_count = 0
+		 WHERE active_editor_count > 0 AND id != ALL($1::bigint[])`,
+		keepIDs); err != nil {
+		return fmt.Errorf("reconcile zero: %w", err)
+	}
+
+	for docID, count := range counts {
+		if count < 0 { count = 0 }
+		if count > MaxConcurrentEditors { count = MaxConcurrentEditors }
+		if _, err := tx.Exec(ctx,
+			`UPDATE sp3_document SET active_editor_count = $2 WHERE id = $1`,
+			docID, count); err != nil {
+			return fmt.Errorf("reconcile set: %w", err)
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 // GetEditorCount returns the current active editor count for a document.
 // Used as a fast read before attempting the atomic increment.
 func (r *Repository) GetEditorCount(ctx context.Context, docID int64) (int, error) {

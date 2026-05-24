@@ -219,15 +219,11 @@ func (s *Service) ReleaseCollabEditor(ctx context.Context, docID int64) error {
 }
 
 // ReconcileEditorCounts is called by the periodic heartbeat from Hocuspocus
-// with the authoritative list of active editor sessions per document. Any
-// document with stale counts (e.g. Hocuspocus restarted) is reset.
+// with the authoritative list of active editor sessions per document. Docs
+// missing from the map are zeroed; this recovers from sidecar restarts and
+// missed onDisconnect callbacks.
 func (s *Service) ReconcileEditorCounts(ctx context.Context, counts map[int64]int) error {
-	for docID, count := range counts {
-		if err := s.repo.ResetEditorCount(ctx, docID, count); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.repo.ReconcileEditorCounts(ctx, counts)
 }
 
 // pickColor returns a deterministic hex color from a small palette indexed
