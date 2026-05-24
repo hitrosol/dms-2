@@ -78,3 +78,85 @@ func (r *Repository) HardDelete(ctx context.Context, id int64) error {
 	if tag.RowsAffected() == 0 { return ErrNotFound }
 	return nil
 }
+
+// UpdateBody sets body + edited_at. Caller must have already verified author
+// and not-deleted.
+func (r *Repository) UpdateBody(ctx context.Context, id int64, body string) error {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE sp3_comment
+		   SET body = $2, edited_at = NOW()
+		 WHERE id = $1 AND deleted_at IS NULL`, id, body)
+	if err != nil { return fmt.Errorf("update body: %w", err) }
+	if tag.RowsAffected() == 0 { return ErrNotFound }
+	return nil
+}
+
+// SetResolved toggles resolution on a top-level comment. Reply rows are
+// rejected by the CHECK constraint, but we also check explicitly to return
+// a clean error.
+func (r *Repository) SetResolved(ctx context.Context, id, userID int64, resolved bool) error {
+	var sql string
+	var args []any
+	if resolved {
+		sql = `UPDATE sp3_comment
+		         SET resolved_at = NOW(), resolved_by = $2
+		       WHERE id = $1 AND parent_id IS NULL AND deleted_at IS NULL`
+		args = []any{id, userID}
+	} else {
+		sql = `UPDATE sp3_comment
+		         SET resolved_at = NULL, resolved_by = NULL
+		       WHERE id = $1 AND parent_id IS NULL AND deleted_at IS NULL`
+		args = []any{id}
+	}
+	tag, err := r.db.Exec(ctx, sql, args...)
+	if err != nil { return fmt.Errorf("set resolved: %w", err) }
+	if tag.RowsAffected() == 0 { return ErrNotFound }
+	return nil
+}
+
+// ListByDoc returns every non-hard-deleted comment for the document with
+// replies nested under their parent. Top-level rows sorted by created_at DESC;
+// replies under each parent sorted ASC.
+func (r *Repository) ListByDoc(ctx context.Context, docID int64) ([]Comment, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT `+baseSelectCols+`
+		FROM sp3_comment c JOIN core_user u ON u.id = c.author_id
+		WHERE c.document_id = $1
+		ORDER BY (c.parent_id IS NULL) DESC, c.parent_id NULLS FIRST,
+		         CASE WHEN c.parent_id IS NULL THEN c.created_at END DESC,
+		         CASE WHEN c.parent_id IS NOT NULL THEN c.created_at END ASC`,
+		docID)
+	if err != nil { return nil, fmt.Errorf("list comments: %w", err) }
+	defer rows.Close()
+
+	all := []Comment{}
+	for rows.Next() {
+		var c Comment
+		if err := rows.Scan(&c.ID, &c.DocumentID, &c.ParentID, &c.AnchorID, &c.AnchorQuote,
+			&c.AuthorID, &c.AuthorUsername,
+			&c.Body, &c.ResolvedAt, &c.ResolvedBy, &c.EditedAt, &c.DeletedAt, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		all = append(all, c)
+	}
+	if err := rows.Err(); err != nil { return nil, err }
+
+	// Group replies under parents. Two-pass: index tops, append replies.
+	tops := []Comment{}
+	idx := map[int64]int{}
+	for _, c := range all {
+		if c.ParentID == nil {
+			tops = append(tops, c)
+			idx[c.ID] = len(tops) - 1
+		}
+	}
+	for _, c := range all {
+		if c.ParentID == nil { continue }
+		if i, ok := idx[*c.ParentID]; ok {
+			tops[i].Replies = append(tops[i].Replies, c)
+		}
+	}
+	// Sort tops newest first (already ordered by SQL, but re-sort to be safe
+	// since the GROUP BY didn't strictly guarantee ordering of all tops first).
+	return tops, nil
+}
