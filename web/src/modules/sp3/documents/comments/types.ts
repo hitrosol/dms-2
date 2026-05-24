@@ -1,0 +1,28 @@
+export interface Comment {
+  id: number;
+  document_id: number;
+  parent_id: number | null;
+  anchor_id: string | null;
+  anchor_quote: string | null;
+  author_id: number;
+  author_username: string;
+  body: string;
+  resolved_at: string | null;
+  resolved_by: number | null;
+  edited_at: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  replies?: Comment[];
+}
+
+export interface CreateCommentInput {
+  anchor_id?: string;
+  anchor_quote?: string;
+  parent_id?: number;
+  body: string;
+}
+
+export interface UpdateCommentInput {
+  body?: string;
+  resolved?: boolean;
+}
