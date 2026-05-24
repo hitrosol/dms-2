@@ -95,6 +95,23 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
     if (editor.isEditable !== editable) editor.setEditable(editable);
   }, [editor, editable]);
 
+  // Apply restore from SnapshotMenu — overwrites the live editor content with
+  // the snapshot's TipTap JSON. The setContent transaction is picked up by the
+  // y-prosemirror binding, serialized as a Yjs update, and broadcast to peers
+  // through Hocuspocus. The op log records this as a normal append from the
+  // restoring user — append-only audit preserved.
+  useEffect(() => {
+    if (!editor) return;
+    const handler = (e: Event) => {
+      if (!editable) return;
+      const detail = (e as CustomEvent<{ contentJson: unknown }>).detail;
+      if (!detail?.contentJson) return;
+      editor.commands.setContent(detail.contentJson as object, true);
+    };
+    window.addEventListener('collab:restore', handler);
+    return () => window.removeEventListener('collab:restore', handler);
+  }, [editor, editable]);
+
   const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
     setDragOver(false);
     if (!editable) return;
