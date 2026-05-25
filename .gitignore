@@ -31,3 +31,8 @@ Thumbs.db
 # Local dev
 *.db
 /tmp/
+/data/
+/screenshots/
+/server*.log
+/server.err
+/web/test-results/
