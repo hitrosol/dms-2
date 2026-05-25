@@ -28,6 +28,7 @@ export interface DiagramAttrs {
   kind: DiagramKind;
   source: string;
   version: number;
+  width: number | null;
 }
 
 declare module '@tiptap/core' {
@@ -68,6 +69,19 @@ export const DiagramNode = Node.create({
         parseHTML: (el) => Number((el as HTMLElement).getAttribute('data-version') ?? '1'),
         renderHTML: (attrs) => ({ 'data-version': String(attrs.version ?? 1) }),
       },
+      width: {
+        default: null,
+        parseHTML: (el) => {
+          const v = (el as HTMLElement).getAttribute('data-width');
+          if (!v) return null;
+          const n = parseInt(v, 10);
+          return Number.isFinite(n) && n > 0 ? n : null;
+        },
+        renderHTML: (attrs) => {
+          if (attrs.width == null) return {};
+          return { 'data-width': String(attrs.width) };
+        },
+      },
     };
   },
 
@@ -93,6 +107,7 @@ export const DiagramNode = Node.create({
             kind: attrs.kind ?? 'mermaid',
             source: clampSource(attrs.source ?? '', DIAGRAM_MAX_SOURCE_BYTES),
             version: attrs.version ?? 1,
+            width: attrs.width ?? null,
           };
           return chain().insertContent({ type: this.name, attrs: full }).run();
         },

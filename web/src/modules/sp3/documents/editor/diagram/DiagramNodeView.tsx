@@ -1,5 +1,5 @@
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit2, Trash2, Copy, Workflow } from 'lucide-react';
 import { loadDriver } from './registry';
 import type { DiagramDriver, DiagramKind } from './types';
@@ -7,6 +7,8 @@ import { useDiagramLock } from './useDiagramLock';
 import { DiagramLockBanner } from './DiagramLockBanner';
 
 type Mode = 'view' | 'edit';
+
+const MIN_WIDTH = 200;
 
 export function DiagramNodeView(props: NodeViewProps) {
   const { node, editor, deleteNode } = props;
@@ -37,6 +39,41 @@ export function DiagramNodeView(props: NodeViewProps) {
 
   const provider = editor.storage.collabBridge?.provider ?? null;
   const lock = useDiagramLock(provider, node.attrs.diagramId as string | null);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const initialWidth = (node.attrs.width as number | null) ?? null;
+  const [width, setWidth] = useState<number | null>(initialWidth);
+  const draggingRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    setWidth((node.attrs.width as number | null) ?? null);
+  }, [node.attrs.width]);
+
+  const onResizeDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!editable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const measured = width ?? containerRef.current?.getBoundingClientRect().width ?? 0;
+    draggingRef.current = { startX: e.clientX, startWidth: measured };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  }, [editable, width]);
+
+  const onResizeMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = draggingRef.current;
+    if (!drag) return;
+    const next = Math.max(MIN_WIDTH, Math.round(drag.startWidth + (e.clientX - drag.startX)));
+    setWidth(next);
+  }, []);
+
+  const onResizeUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = draggingRef.current;
+    if (!drag) return;
+    draggingRef.current = null;
+    try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (width !== null && width !== drag.startWidth) {
+      props.updateAttributes({ width });
+    }
+  }, [props, width]);
 
   function enterEdit() {
     if (lock.lockedByOther) return;
@@ -76,9 +113,11 @@ export function DiagramNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
+      ref={containerRef}
       className="my-4 border border-border rounded-md group relative"
       data-diagram-id={node.attrs.diagramId}
       data-kind={kind}
+      style={width ? { width: `${width}px`, maxWidth: '100%' } : undefined}
     >
       {lock.lockedByOther && (
         <DiagramLockBanner
@@ -140,6 +179,20 @@ export function DiagramNodeView(props: NodeViewProps) {
             lock.acquire(); // re-arm 30s idle timer on every persisted change
           }}
           onClose={exitEdit}
+        />
+      )}
+
+      {editable && mode === 'view' && (props.selected || width !== null) && (
+        <div
+          role="slider"
+          aria-label="Resize diagram"
+          aria-valuenow={width ?? 0}
+          aria-valuemin={MIN_WIDTH}
+          onPointerDown={onResizeDown}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeUp}
+          onPointerCancel={onResizeUp}
+          className="absolute -right-1 -bottom-1 w-3 h-3 rounded-sm bg-primary border-2 border-background cursor-se-resize shadow-sm z-10"
         />
       )}
     </NodeViewWrapper>
