@@ -15,7 +15,7 @@ function genId(): string {
   });
 }
 
-function clampSource(source: string, max: number): string {
+export function clampSource(source: string, max: number): string {
   // String.length adalah UTF-16 code units; gunakan TextEncoder untuk byte count akurat.
   const enc = new TextEncoder();
   if (enc.encode(source).length <= max) return source;

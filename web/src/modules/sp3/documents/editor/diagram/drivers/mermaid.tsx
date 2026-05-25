@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps, ValidateResult } from '../types';
+import { clampSource, DIAGRAM_MAX_SOURCE_BYTES } from '../DiagramNode';
 
 let mermaidPromise: Promise<typeof import('mermaid').default> | null = null;
 function getMermaid() {
@@ -27,15 +28,28 @@ async function validate(source: string): Promise<ValidateResult> {
 
 function MermaidEditor({ source, version, onChange, onClose }: DriverEditorProps) {
   void version;
+  // TODO(post-task-8): useState snapshots source at mount; remote Y.js edits
+  // during this editor's session do NOT re-sync local. Task 8 awareness lock
+  // makes this rare (only one editor per node at a time), but on lock recovery
+  // or race, local can clobber remote. Consider mount-time baseline guard.
   const [local, setLocal] = useState(source);
   const [error, setError] = useState<string | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const idRef = useRef<string>(`mmd-edit-${Math.random().toString(36).slice(2, 10)}`);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  useEffect(() => {
+    wrapperRef.current?.focus();
+  }, []);
 
   // Debounce 300ms: push ke parent + re-render preview.
   useEffect(() => {
+    let cancelled = false;
     const t = setTimeout(async () => {
-      onChange(local);
+      if (cancelled) return;
+      onChangeRef.current(local);
       const trimmed = local.trim();
       if (trimmed.length === 0) {
         setError(null);
@@ -43,38 +57,41 @@ function MermaidEditor({ source, version, onChange, onClose }: DriverEditorProps
       }
       try {
         const m = await getMermaid();
+        if (cancelled) return;
         await m.parse(trimmed);
+        if (cancelled) return;
         const { svg } = await m.render(idRef.current, trimmed);
-        if (previewRef.current) previewRef.current.innerHTML = svg;
+        if (cancelled || !previewRef.current) return;
+        previewRef.current.innerHTML = svg;
         setError(null);
       } catch (e: unknown) {
+        if (cancelled) return;
         setError(e instanceof Error ? e.message : String(e));
       }
     }, 300);
-    return () => clearTimeout(t);
-  }, [local, onChange]);
-
-  // Esc → close
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [local]);
 
   return (
-    <div className="border border-border rounded-md overflow-hidden">
+    <div
+      ref={wrapperRef}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onChange(local);
+          onClose();
+        }
+      }}
+      className="border border-border rounded-md overflow-hidden outline-none"
+    >
       <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40">
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Mermaid diagram
         </span>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => { onChange(local); onClose(); }}
           className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90"
         >
           Selesai
@@ -84,7 +101,7 @@ function MermaidEditor({ source, version, onChange, onClose }: DriverEditorProps
         <div className="border-r border-border">
           <textarea
             value={local}
-            onChange={(e) => setLocal(e.target.value)}
+            onChange={(e) => setLocal(clampSource(e.target.value, DIAGRAM_MAX_SOURCE_BYTES))}
             spellCheck={false}
             className="w-full h-72 p-3 font-mono text-xs bg-background outline-none resize-none"
             placeholder="flowchart TD&#10;  A --> B"

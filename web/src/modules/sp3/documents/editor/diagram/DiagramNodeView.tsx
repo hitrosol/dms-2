@@ -64,7 +64,7 @@ export function DiagramNodeView(props: NodeViewProps) {
       data-diagram-id={node.attrs.diagramId}
       data-kind={kind}
     >
-      {editable && (
+      {editable && mode === 'view' && (
         <div
           className={
             `absolute top-2 right-2 gap-1 bg-popover border border-border rounded shadow-sm p-1 z-10 ${
