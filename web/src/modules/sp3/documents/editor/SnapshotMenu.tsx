@@ -9,9 +9,11 @@ import {
 } from '@/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { SnapshotPreview } from './SnapshotPreview';
+import { SnapshotApprovedDiff } from './SnapshotApprovedDiff';
 import type { SnapshotSummary } from '../types';
 import { WorkflowStatusBadge } from '../workflow/WorkflowStatusBadge';
 import type { DocumentStatus } from '../workflow/types';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
 
 interface Props {
   docId: number;
@@ -221,7 +223,22 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                   )}
                 </div>
                 <div className="border-t pt-4">
-                  <SnapshotPreview docId={docId} snapshotId={selected.id} />
+                  {selected.kind === 'transition' && selected.workflow_status === 'approved' ? (
+                    <Tabs defaultValue="preview" className="w-full">
+                      <TabsList>
+                        <TabsTrigger value="preview">Pratinjau</TabsTrigger>
+                        <TabsTrigger value="diff">Perubahan</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="preview" className="mt-4">
+                        <SnapshotPreview docId={docId} snapshotId={selected.id} />
+                      </TabsContent>
+                      <TabsContent value="diff" className="mt-4">
+                        <SnapshotApprovedDiff docId={docId} snapshotId={selected.id} />
+                      </TabsContent>
+                    </Tabs>
+                  ) : (
+                    <SnapshotPreview docId={docId} snapshotId={selected.id} />
+                  )}
                 </div>
               </div>
             )}

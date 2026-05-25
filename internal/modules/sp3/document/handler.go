@@ -34,6 +34,7 @@ func (h *Handler) MountDocumentRoutes(r chi.Router) {
 	r.Get("/snapshot", h.listSnapshots)
 	r.Get("/snapshot/{sid}", h.getSnapshot)
 	r.Get("/snapshot/{sid}/diff", h.getSnapshotDiff)
+	r.Get("/snapshot/{sid}/prev-approved", h.getPrevApprovedSnapshot)
 	r.Patch("/snapshot/{sid}", h.updateSnapshotLabel)
 	r.Post("/restore/{sid}", h.restoreSnapshot)
 
@@ -236,6 +237,18 @@ func (h *Handler) getSnapshotDiff(w http.ResponseWriter, r *http.Request) {
 	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
 	out, err := h.svc.GetSnapshotDiff(r.Context(), sid, uid)
 	if err != nil { mapErr(w, r, err); return }
+	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) getPrevApprovedSnapshot(w http.ResponseWriter, r *http.Request) {
+	sid, err := idParam(r, "sid")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid snapshot id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.GetPreviousApprovedSnapshot(r.Context(), sid, uid)
+	if err != nil { mapErr(w, r, err); return }
+	// Always 200 with nullable data — empty-state, not 404, since the absence
+	// of a prior approval is meaningful information to the audit UI.
 	writeOK(w, http.StatusOK, out)
 }
 

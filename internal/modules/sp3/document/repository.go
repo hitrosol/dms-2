@@ -507,6 +507,30 @@ func (r *Repository) GetSnapshot(ctx context.Context, snapshotID int64) (*Snapsh
 	return &s, nil
 }
 
+// GetPreviousApprovedSnapshot returns the most recent approved snapshot for
+// the same document that was taken strictly before the given snapshot. Returns
+// nil (not ErrNotFound) when there is no earlier approved version — the caller
+// typically renders an empty-state instead of a 404.
+func (r *Repository) GetPreviousApprovedSnapshot(ctx context.Context, snapshotID int64) (*Snapshot, error) {
+	var s Snapshot
+	err := r.db.QueryRow(ctx, `
+		SELECT id, document_id, taken_by, taken_at, kind::text, label,
+		       workflow_status::text, yjs_state, content_json, last_update_id, transition_note
+		FROM sp3_document_snapshot
+		WHERE document_id = (SELECT document_id FROM sp3_document_snapshot WHERE id = $1)
+		  AND workflow_status = 'approved'
+		  AND taken_at < (SELECT taken_at FROM sp3_document_snapshot WHERE id = $1)
+		ORDER BY taken_at DESC
+		LIMIT 1`, snapshotID).
+		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID, &s.TransitionNote)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil { return nil, err }
+	return &s, nil
+}
+
 func (r *Repository) ListPublishedSnapshots(ctx context.Context, docID int64) ([]SnapshotSummary, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, taken_by, taken_at, kind::text, label, workflow_status::text, transition_note

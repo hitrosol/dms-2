@@ -62,6 +62,15 @@ export async function getSnapshotDiff(documentId: number, snapshotId: number): P
   return api<SnapshotDiff>(`/sp3/document/${documentId}/snapshot/${snapshotId}/diff`);
 }
 
+/** Closest approved snapshot taken before this one (same document). Returns
+ *  null when there is no earlier approved version. */
+export async function getPrevApprovedSnapshot(
+  documentId: number,
+  snapshotId: number,
+): Promise<Snapshot | null> {
+  return api<Snapshot | null>(`/sp3/document/${documentId}/snapshot/${snapshotId}/prev-approved`);
+}
+
 export async function renameSnapshot(documentId: number, snapshotId: number, label: string | null): Promise<void> {
   await api<void>(`/sp3/document/${documentId}/snapshot/${snapshotId}`, {
     method: 'PATCH',

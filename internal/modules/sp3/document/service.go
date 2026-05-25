@@ -418,6 +418,26 @@ func (s *Service) GetSnapshot(ctx context.Context, snapshotID, userID int64) (*S
 	return sn, nil
 }
 
+// GetPreviousApprovedSnapshot returns the closest approved snapshot taken
+// before snapshotID for the same document. Returns (nil, nil) when there is
+// no prior approved version — the caller renders an empty-state. Used by the
+// workflow audit UI to anchor a "what changed since the last approval" view.
+// yjs_state is stripped from the response — only the materialized content
+// matters for the audit diff and the binary payload is wasted bytes here.
+func (s *Service) GetPreviousApprovedSnapshot(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {
+	anchor, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil { return nil, err }
+	doc, err := s.repo.Get(ctx, anchor.DocumentID)
+	if err != nil { return nil, err }
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	prev, err := s.repo.GetPreviousApprovedSnapshot(ctx, snapshotID)
+	if err != nil || prev == nil { return prev, err }
+	prev.YjsState = nil
+	return prev, nil
+}
+
 // RestoreFromSnapshot creates a NEW snapshot capturing the restored state.
 // It does NOT rewrite history — the op log preserves every edit before
 // the restore. The frontend re-loads the document, and Hocuspocus applies
