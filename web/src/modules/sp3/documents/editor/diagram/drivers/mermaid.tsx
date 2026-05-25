@@ -37,7 +37,6 @@ function MermaidView({ source, version }: DriverViewProps) {
     let cancelled = false;
     const trimmed = source.trim();
     if (trimmed.length === 0) {
-      if (containerRef.current) containerRef.current.innerHTML = '';
       setError(null);
       return;
     }
@@ -51,7 +50,6 @@ function MermaidView({ source, version }: DriverViewProps) {
       } catch (e: unknown) {
         if (cancelled) return;
         setError(e instanceof Error ? e.message : String(e));
-        if (containerRef.current) containerRef.current.innerHTML = '';
       }
     })();
     return () => { cancelled = true; };
@@ -68,12 +66,23 @@ function MermaidView({ source, version }: DriverViewProps) {
   if (error) {
     return (
       <div className="text-sm text-destructive">
-        ⚠️ Diagram tidak valid: <span className="font-mono">{error}</span>
+        ⚠️ Diagram tidak valid — klik Edit untuk perbaiki.
+        <details className="mt-1 text-xs">
+          <summary className="cursor-pointer">Detail kesalahan</summary>
+          <span className="font-mono">{error}</span>
+        </details>
       </div>
     );
   }
 
-  return <div ref={containerRef} className="sp3-mermaid-svg flex justify-center" />;
+  return (
+    <div
+      ref={containerRef}
+      role="img"
+      aria-label="Diagram Mermaid"
+      className="sp3-mermaid-svg flex justify-center"
+    />
+  );
 }
 
 const driver: DiagramDriver = {
