@@ -147,6 +147,7 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
   const [loadError, setLoadError] = useState<string | null>(null);
   const onChangeRef = useRef(onChange);
   const apiRef = useRef<ExcalidrawApi | null>(null);
+  const hasBaselinedRef = useRef(false);
   const [savedSource, setSavedSource] = useState<string>(source);
   const [savedIndicator, setSavedIndicator] = useState(false);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
@@ -180,16 +181,24 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
   useEffect(() => { wrapperRef.current?.focus(); }, []);
 
   const isDirty = useCallback((): boolean => {
-    if (!apiRef.current) return false;
+    if (!apiRef.current || !hasBaselinedRef.current) return false;
     const current = serializeScene(apiRef.current.getSceneElements(), apiRef.current.getAppState());
     return current !== savedSource;
   }, [savedSource]);
+
+  const handleExcalidrawChange = useCallback((elements: readonly unknown[], appState: Record<string, unknown>) => {
+    if (!hasBaselinedRef.current) {
+      hasBaselinedRef.current = true;
+      setSavedSource(serializeScene(elements, appState));
+    }
+  }, []);
 
   const handleSave = useCallback(() => {
     if (!apiRef.current) return;
     const next = serializeScene(apiRef.current.getSceneElements(), apiRef.current.getAppState());
     onChangeRef.current(next);
     setSavedSource(next);
+    hasBaselinedRef.current = true;
     setSavedIndicator(true);
     window.setTimeout(() => setSavedIndicator(false), 1500);
   }, []);
@@ -285,6 +294,7 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
         <ExcalidrawComponent
           initialData={initialData}
           excalidrawAPI={(api: ExcalidrawApi) => { apiRef.current = api; }}
+          onChange={handleExcalidrawChange}
         />
       </div>
     </div>

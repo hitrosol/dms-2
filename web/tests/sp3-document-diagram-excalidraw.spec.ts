@@ -39,9 +39,6 @@ test('insert excalidraw diagram via slash, edit modal opens + closes, persist', 
   // Wait for Excalidraw canvas to mount.
   await expect(modal.locator('.excalidraw').first()).toBeVisible({ timeout: 15_000 });
 
-  // Auto-accept any dirty-warn confirm dialog (Excalidraw may mutate appState on mount).
-  page.on('dialog', (dialog) => { void dialog.accept(); });
-
   // Close — modal should disappear.
   await modal.getByRole('button', { name: /^Close$/ }).click();
   await expect(modal).toBeHidden({ timeout: 5_000 });
