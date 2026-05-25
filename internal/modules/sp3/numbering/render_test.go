@@ -8,15 +8,15 @@ func TestRender(t *testing.T) {
 		year, month, counter         int
 		want                         string
 	}{
-		{"basic", "{TYPE}/{YYYY}/{NNN}", "sop", "", 2026, 5, 1, "sop/2026/001"},
-		{"with_dept", "{TYPE}/{DEPT}/{YYYY}/{NNN}", "kebijakan", "HRD", 2026, 5, 42, "kebijakan/HRD/2026/042"},
-		{"empty_dept_collapses_slash", "{TYPE}/{DEPT}/{YYYY}/{NNN}", "sop", "", 2026, 5, 1, "sop/2026/001"},
+		{"basic", "{TYPE}/{YYYY}/{NNN}", "sop", "", 2026, 5, 1, "SOP/2026/001"},
+		{"with_dept", "{TYPE}/{DEPT}/{YYYY}/{NNN}", "kebijakan", "HRD", 2026, 5, 42, "KEBIJAKAN/HRD/2026/042"},
+		{"empty_dept_collapses_slash", "{TYPE}/{DEPT}/{YYYY}/{NNN}", "sop", "", 2026, 5, 1, "SOP/2026/001"},
 		{"counter_padding_NNNN", "{NNNN}", "sop", "", 2026, 5, 7, "0007"},
 		{"counter_no_padding_N", "X{N}", "sop", "", 2026, 5, 12, "X12"},
-		{"month_placeholder", "{TYPE}-{YYYY}{MM}-{NNN}", "juknis", "", 2026, 3, 5, "juknis-202603-005"},
-		{"unknown_left_intact", "{TYPE}/{FOO}/{NNN}", "sop", "", 2026, 5, 1, "sop/{FOO}/001"},
-		{"dash_separator_collapse", "{TYPE}-{DEPT}-{YYYY}-{NNN}", "sop", "", 2026, 5, 1, "sop-2026-001"},
-		{"leading_trailing_trim", "/{TYPE}/{DEPT}/{NNN}/", "sop", "", 2026, 5, 1, "sop/001"},
+		{"month_placeholder", "{TYPE}-{YYYY}{MM}-{NNN}", "juknis", "", 2026, 3, 5, "JUKNIS-202603-005"},
+		{"unknown_left_intact", "{TYPE}/{FOO}/{NNN}", "sop", "", 2026, 5, 1, "SOP/{FOO}/001"},
+		{"dash_separator_collapse", "{TYPE}-{DEPT}-{YYYY}-{NNN}", "sop", "", 2026, 5, 1, "SOP-2026-001"},
+		{"leading_trailing_trim", "/{TYPE}/{DEPT}/{NNN}/", "sop", "", 2026, 5, 1, "SOP/001"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

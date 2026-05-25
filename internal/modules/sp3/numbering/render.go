@@ -22,10 +22,11 @@ import (
 
 // Render substitutes placeholders in pattern with the given values. Unknown
 // placeholders are left as-is so a typo in the pattern is visible to the user
-// rather than silently dropped.
+// rather than silently dropped. {TYPE} is upper-cased to match the typical
+// SP3 document numbering convention (SOP/HRD/2026/001, not sop/HRD/2026/001).
 func Render(pattern, docType, deptCode string, year, month, counter int) string {
 	r := strings.NewReplacer(
-		"{TYPE}", docType,
+		"{TYPE}", strings.ToUpper(docType),
 		"{DEPT}", deptCode,
 		"{YYYY}", fmt.Sprintf("%04d", year),
 		"{MM}", fmt.Sprintf("%02d", month),

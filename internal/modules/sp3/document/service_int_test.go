@@ -101,6 +101,19 @@ func setupWorkflowTest(t *testing.T) *workflowFixture {
 	}
 }
 
+// approveDoc walks a draft through review → pending_approval → approved
+// using the fixture's reviewer/approver UIDs. Used by tests that focus on
+// post-Approve side effects rather than the transition machinery itself.
+func approveDoc(t *testing.T, f *workflowFixture, docID int64) {
+	t.Helper()
+	_, err := f.svc.TransitionDoc(f.ctx, f.wsID, docID, f.drafterUID, "in_review", "")
+	require.NoError(t, err)
+	_, err = f.svc.TransitionDoc(f.ctx, f.wsID, docID, f.reviewerUID, "pending_approval", "")
+	require.NoError(t, err)
+	_, err = f.svc.TransitionDoc(f.ctx, f.wsID, docID, f.approverUID, "approved", "")
+	require.NoError(t, err)
+}
+
 func mustCreateDoc(t *testing.T, f *workflowFixture, creatorUID int64, title string) int64 {
 	t.Helper()
 	doc, err := f.svc.Create(f.ctx, f.wsID, creatorUID, document.CreateInput{
