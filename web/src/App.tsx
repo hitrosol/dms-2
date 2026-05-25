@@ -8,6 +8,7 @@ import { Layout } from './app/shell/Layout';
 
 const AdminModule = lazy(() => import('./modules/core'));
 const Sp3Module = lazy(() => import('./modules/sp3'));
+const Sp3DiagramEdit = lazy(() => import('./modules/sp3/documents/editor/diagram/ExcalidrawStandalonePage'));
 
 export default function App() {
   const { user, ready, menus, mustChangePassword } = useAuth();
@@ -18,6 +19,11 @@ export default function App() {
 
   return (
     <Routes>
+      {/* Chrome-free routes (standalone windows) */}
+      <Route path="/sp3/diagram-edit" element={
+        <Suspense fallback={<div className="p-8">Loading editor…</div>}><Sp3DiagramEdit /></Suspense>
+      } />
+      {/* Normal app routes (with Layout) */}
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/sp3" replace />} />
         <Route path="/admin/*" element={

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import '@excalidraw/excalidraw/index.css';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps } from '../types';
@@ -127,174 +127,107 @@ function ExcalidrawView({ source, version }: DriverViewProps) {
   return <div ref={containerRef} className="sp3-excalidraw-svg flex justify-center" />;
 }
 
-interface ExcalidrawApi {
-  getSceneElements(): readonly unknown[];
-  getAppState(): Record<string, unknown>;
-}
-
 function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorProps) {
   void version;
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const [ExcalidrawComponent, setExcalidrawComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const onChangeRef = useRef(onChange);
-  const apiRef = useRef<ExcalidrawApi | null>(null);
+  const onCloseRef = useRef(onClose);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
-  // Lazy load Excalidraw component once.
+  const [popupBlocked, setPopupBlocked] = useState(false);
+  const childWindowRef = useRef<Window | null>(null);
+
+  // Spawn the editor window on mount.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const mod = await getExcalidraw();
-        if (cancelled) return;
-        setExcalidrawComponent(() => mod.Excalidraw as unknown as React.ComponentType<Record<string, unknown>>);
-      } catch (e: unknown) {
-        if (cancelled) return;
-        setLoadError(e instanceof Error ? e.message : String(e));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  // Parse initial source once at mount.
-  const initialData = useState(() => {
-    const parsed = parseSource(source);
-    if ('error' in parsed) {
-      return { elements: [], appState: { viewBackgroundColor: '#ffffff', gridSize: null } };
+    const features = 'width=1400,height=900,menubar=no,toolbar=no,location=no,status=no';
+    const win = window.open('/sp3/diagram-edit', `excalidraw-${Date.now()}`, features);
+    if (!win) {
+      setPopupBlocked(true);
+      return;
     }
-    return { elements: parsed.elements, appState: parsed.appState };
-  })[0];
+    childWindowRef.current = win;
 
-  // Build minimal serialized scene from elements + appState.
-  function serializeScene(elements: readonly unknown[], appState: Record<string, unknown>): string {
-    const minimal = {
-      elements,
-      appState: {
-        viewBackgroundColor: typeof appState.viewBackgroundColor === 'string' ? appState.viewBackgroundColor : '#ffffff',
-        gridSize: typeof appState.gridSize === 'number' ? appState.gridSize : null,
-      },
-    };
-    return JSON.stringify(minimal);
-  }
+    let pollId: number | null = null;
+    let closed = false;
 
-  // Debounced onChange: serialize scene to source attr (background flush during editing).
-  const debounceTimerRef = useRef<number | null>(null);
-  const handleChange = useCallback((elements: readonly unknown[], appState: Record<string, unknown>) => {
-    if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = window.setTimeout(() => {
-      onChangeRef.current(serializeScene(elements, appState));
+    function cleanup() {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener('message', onMessage);
+      if (pollId !== null) {
+        window.clearInterval(pollId);
+        pollId = null;
+      }
+      childWindowRef.current = null;
+    }
+
+    function onMessage(e: MessageEvent) {
+      if (e.source !== win) return;
+      const data = e.data as { type?: string; source?: string };
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'excalidraw-ready') {
+        win!.postMessage({ type: 'excalidraw-init', source }, '*');
+      } else if (data.type === 'excalidraw-save' && typeof data.source === 'string') {
+        onChangeRef.current(data.source);
+      } else if (data.type === 'excalidraw-close') {
+        cleanup();
+        onCloseRef.current();
+      }
+    }
+
+    window.addEventListener('message', onMessage);
+
+    // Poll child closed (catches user manually closing the window via OS).
+    pollId = window.setInterval(() => {
+      if (win.closed) {
+        cleanup();
+        onCloseRef.current();
+      }
     }, 500);
+
+    return cleanup;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Flush pending change synchronously via API ref + close (parity with Mermaid Esc/Selesai).
-  const flushAndClose = useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-    const api = apiRef.current;
-    if (api) {
-      try {
-        onChangeRef.current(serializeScene(api.getSceneElements(), api.getAppState()));
-      } catch {
-        // ignore — best-effort flush; debounced background flush already covered most state
-      }
-    }
-    onClose();
-  }, [onClose]);
-
-  // Auto-focus wrapper + Esc to close.
+  // If parent unmounts, also close child window.
   useEffect(() => {
-    wrapperRef.current?.focus();
+    return () => {
+      const c = childWindowRef.current;
+      if (c && !c.closed) {
+        try { c.close(); } catch { /* noop */ }
+      }
+    };
   }, []);
 
-  if (loadError) {
+  if (popupBlocked) {
     return (
-      <div className="p-4 text-sm text-destructive flex items-start gap-2">
+      <div className="p-4 text-sm text-destructive flex items-start gap-2 border border-destructive/40 rounded-md">
         <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
         <div className="flex-1">
-          Driver Excalidraw gagal dimuat.
-          <details className="mt-1 text-xs">
-            <summary className="cursor-pointer">Detail kesalahan</summary>
-            <span className="font-mono">{loadError}</span>
-          </details>
+          Browser memblokir popup. Izinkan popup untuk site ini lalu klik Edit lagi.
+          <button
+            type="button"
+            onClick={() => onCloseRef.current()}
+            className="ml-2 underline"
+          >
+            Tutup
+          </button>
         </div>
       </div>
     );
   }
 
-  if (!ExcalidrawComponent) {
-    return (
-      <div className="p-6 text-sm text-muted-foreground">Memuat editor Excalidraw…</div>
-    );
-  }
-
-  // First-edit heuristic: at MOUNT time, does source have any elements?
-  // If empty → user is starting fresh → open maximized modal for room to draw.
-  // Locked at mount via useState initializer so the modal stays open while
-  // user draws (otherwise the first debounced flush would re-evaluate to
-  // false and visually collapse the modal mid-edit).
-  const [isFirstEdit] = useState<boolean>(() => {
-    const parsed = parseSource(source);
-    return !('error' in parsed) && parsed.elements.length === 0;
-  });
-
-  const editorBody = (
-    <>
-      <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Excalidraw diagram{isFirstEdit ? ' — gambar dulu, klik Selesai saat selesai' : ''}
-        </span>
-        <button
-          type="button"
-          onClick={flushAndClose}
-          className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90"
-        >
-          Selesai
-        </button>
-      </div>
-      <div className={isFirstEdit ? 'flex-1 min-h-0' : 'h-[500px]'}>
-        <ExcalidrawComponent
-          initialData={initialData}
-          onChange={handleChange}
-          excalidrawAPI={(api: ExcalidrawApi) => { apiRef.current = api; }}
-        />
-      </div>
-    </>
-  );
-
-  if (isFirstEdit) {
-    return (
-      <div
-        ref={wrapperRef}
-        tabIndex={-1}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            flushAndClose();
-          }
-        }}
-        className="fixed inset-0 z-50 flex flex-col bg-background border border-border outline-none"
-      >
-        {editorBody}
-      </div>
-    );
-  }
-
+  // Window is open externally; in-doc card shows a placeholder.
   return (
-    <div
-      ref={wrapperRef}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          flushAndClose();
-        }
-      }}
-      className="border border-border rounded-md overflow-hidden outline-none"
-    >
-      {editorBody}
+    <div className="p-6 text-sm text-muted-foreground border border-border rounded-md flex items-center justify-between">
+      <span>Excalidraw editor terbuka di jendela baru…</span>
+      <button
+        type="button"
+        onClick={() => onCloseRef.current()}
+        className="text-xs underline"
+      >
+        Batal
+      </button>
     </div>
   );
 }
