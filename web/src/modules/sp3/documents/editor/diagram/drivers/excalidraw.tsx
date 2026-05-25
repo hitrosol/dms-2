@@ -230,11 +230,15 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
     );
   }
 
-  // First-edit heuristic: source has no elements yet → user hasn't drawn.
-  // Open in maximized modal overlay for room to draw. Subsequent edits
-  // (elements already exist) use the inline card size.
-  const parsedInitial = parseSource(source);
-  const isFirstEdit = !('error' in parsedInitial) && parsedInitial.elements.length === 0;
+  // First-edit heuristic: at MOUNT time, does source have any elements?
+  // If empty → user is starting fresh → open maximized modal for room to draw.
+  // Locked at mount via useState initializer so the modal stays open while
+  // user draws (otherwise the first debounced flush would re-evaluate to
+  // false and visually collapse the modal mid-edit).
+  const [isFirstEdit] = useState<boolean>(() => {
+    const parsed = parseSource(source);
+    return !('error' in parsed) && parsed.elements.length === 0;
+  });
 
   const editorBody = (
     <>
