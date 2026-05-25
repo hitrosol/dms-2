@@ -3,6 +3,7 @@ package document
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -65,6 +66,7 @@ func mapErr(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrInvalidInput):
 		apierror.Write(w, r, apierror.BadRequest(err.Error()))
 	default:
+		slog.ErrorContext(r.Context(), "sp3.document internal error", "path", r.URL.Path, "err", err)
 		apierror.Write(w, r, err)
 	}
 }
