@@ -106,6 +106,18 @@ Both are wired through `docker-compose.yml` — set them in your shell or
 
 Framework `DiagramNode` extensible — driver baru tinggal tambah file di `drivers/` + register di `registry.ts` + tambah icon di SlashCommand.
 
+## Workflow state machine (F8/F9/F10)
+
+- 5 states: `draft`, `in_review`, `pending_approval`, `approved`, `archived`.
+- Role-gated transitions via workspace roles (`drafter`, `reviewer`, `approver`, `admin_sp3`). `admin_sp3` can do any transition.
+- Each transition writes an immutable `sp3_document_snapshot` row (`kind='transition'`) capturing content + `workflow_status` + optional `transition_note` + author. Optimistic concurrency: handler rejects on stale status.
+- **Edit lock (F9):** content editable in `draft`, `in_review`, `pending_approval`. Hocuspocus `decideMode` forces viewer-mode for `approved`/`archived` (server-enforced). Banner shown in editor.
+- **Versioning:** approved snapshots are immutable v1, v2, ... "Revisi (Siklus Baru)" transition (approved → draft) starts a new revision cycle. `PublishedView` always renders the latest approved snapshot regardless of current `doc.status`.
+- **Visibility gate (F10):** users with only the `user` role see the workspace doc list filtered to docs with ≥1 approved snapshot ever (`HasApprovedSnapshot`). `/document/{id}/load` for biasa returns 403 (routed client-side to `PublishedView`). Live Hocuspocus collab session is denied entirely for biasa.
+- REST: `POST /api/v1/sp3/document/{id}/transition` (body `{to, note}`); `GET /api/v1/sp3/document/{id}/transitions` returns the legal next moves for the caller.
+
+Unlocks downstream features F13 (ack), F14 (extended audit), F15 (workflow email notif), F16 (analytics).
+
 ## Tests
 
 ```powershell
