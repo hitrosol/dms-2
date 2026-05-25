@@ -1,5 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { ReactNodeViewRenderer } from '@tiptap/react';
+import { DiagramNodeView } from './DiagramNodeView';
 import type { DiagramKind } from './types';
 
 export const DIAGRAM_MAX_SOURCE_BYTES = 64 * 1024;
@@ -67,6 +69,10 @@ export const DiagramNode = Node.create({
         renderHTML: (attrs) => ({ 'data-version': String(attrs.version ?? 1) }),
       },
     };
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(DiagramNodeView);
   },
 
   parseHTML() {
