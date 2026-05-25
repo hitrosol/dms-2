@@ -341,6 +341,7 @@ type SnapshotInput struct {
 	YjsState       []byte
 	ContentJSON    json.RawMessage
 	LastUpdateID   *int64
+	TransitionNote *string
 }
 
 func (r *Repository) CreateSnapshot(ctx context.Context, in SnapshotInput) (*Snapshot, error) {
@@ -348,14 +349,14 @@ func (r *Repository) CreateSnapshot(ctx context.Context, in SnapshotInput) (*Sna
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO sp3_document_snapshot
 		    (document_id, taken_by, kind, label, workflow_status,
-		     yjs_state, content_json, last_update_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		     yjs_state, content_json, last_update_id, transition_note)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		RETURNING id, document_id, taken_by, taken_at, kind::text, label,
-		          workflow_status::text, yjs_state, content_json, last_update_id`,
+		          workflow_status::text, yjs_state, content_json, last_update_id, transition_note`,
 		in.DocumentID, in.TakenBy, in.Kind, in.Label, in.WorkflowStatus,
-		in.YjsState, in.ContentJSON, in.LastUpdateID,
+		in.YjsState, in.ContentJSON, in.LastUpdateID, in.TransitionNote,
 	).Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
-		&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+		&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID, &s.TransitionNote)
 	if err != nil { return nil, fmt.Errorf("insert snapshot: %w", err) }
 	return &s, nil
 }
@@ -367,13 +368,13 @@ func (r *Repository) GetPreviousSnapshot(ctx context.Context, snapshotID int64) 
 	var s Snapshot
 	err := r.db.QueryRow(ctx, `
 		SELECT id, document_id, taken_by, taken_at, kind::text, label,
-		       workflow_status::text, yjs_state, content_json, last_update_id
+		       workflow_status::text, yjs_state, content_json, last_update_id, transition_note
 		FROM sp3_document_snapshot
 		WHERE document_id = (SELECT document_id FROM sp3_document_snapshot WHERE id = $1)
 		  AND taken_at < (SELECT taken_at FROM sp3_document_snapshot WHERE id = $1)
 		ORDER BY taken_at DESC LIMIT 1`, snapshotID).
 		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
-			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID, &s.TransitionNote)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -449,7 +450,7 @@ func (r *Repository) LatestSnapshotUpdateID(ctx context.Context, docID int64) (i
 func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) ([]SnapshotSummary, error) {
 	if limit <= 0 || limit > 200 { limit = 50 }
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.taken_by, s.taken_at, s.kind::text, s.label, s.workflow_status::text,
+		SELECT s.id, s.taken_by, s.taken_at, s.kind::text, s.label, s.workflow_status::text, s.transition_note,
 		  COALESCE((
 		    SELECT json_agg(json_build_object('user_id', x.user_id, 'username', x.username)
 		                    ORDER BY x.username)
@@ -478,7 +479,7 @@ func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) 
 	for rows.Next() {
 		var s SnapshotSummary
 		var contribJSON []byte
-		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus, &contribJSON); err != nil {
+		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus, &s.TransitionNote, &contribJSON); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(contribJSON, &s.Contributors); err != nil {
@@ -493,10 +494,10 @@ func (r *Repository) GetSnapshot(ctx context.Context, snapshotID int64) (*Snapsh
 	var s Snapshot
 	err := r.db.QueryRow(ctx, `
 		SELECT id, document_id, taken_by, taken_at, kind::text, label,
-		       workflow_status::text, yjs_state, content_json, last_update_id
+		       workflow_status::text, yjs_state, content_json, last_update_id, transition_note
 		FROM sp3_document_snapshot WHERE id = $1`, snapshotID).
 		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
-			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID, &s.TransitionNote)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -506,7 +507,7 @@ func (r *Repository) GetSnapshot(ctx context.Context, snapshotID int64) (*Snapsh
 
 func (r *Repository) ListPublishedSnapshots(ctx context.Context, docID int64) ([]SnapshotSummary, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, taken_by, taken_at, kind::text, label, workflow_status::text
+		SELECT id, taken_by, taken_at, kind::text, label, workflow_status::text, transition_note
 		FROM sp3_document_snapshot
 		WHERE document_id = $1 AND workflow_status = 'approved'
 		ORDER BY taken_at DESC`, docID)
@@ -515,7 +516,7 @@ func (r *Repository) ListPublishedSnapshots(ctx context.Context, docID int64) ([
 	out := []SnapshotSummary{}
 	for rows.Next() {
 		var s SnapshotSummary
-		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus); err != nil {
+		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus, &s.TransitionNote); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -523,16 +524,97 @@ func (r *Repository) ListPublishedSnapshots(ctx context.Context, docID int64) ([
 	return out, rows.Err()
 }
 
+// UpdateStatus changes the doc's status, but ONLY if its current status matches
+// expectedFrom. Used for optimistic concurrency on workflow transitions — if
+// two callers race to transition the same doc, the second one fails (0 rows).
+//
+// Returns true if the update applied, false if no rows matched.
+func (r *Repository) UpdateStatus(ctx context.Context, tx pgx.Tx, docID int64, expectedFrom, newStatus string) (bool, error) {
+	tag, err := tx.Exec(ctx,
+		`UPDATE sp3_document SET status = $1, updated_at = NOW() WHERE id = $2 AND status = $3`,
+		newStatus, docID, expectedFrom)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// HasApprovedSnapshot returns true if the document has at least one snapshot
+// with workflow_status='approved'. Used by the biasa-user visibility filter.
+func (r *Repository) HasApprovedSnapshot(ctx context.Context, docID int64) (bool, error) {
+	var has bool
+	err := r.db.QueryRow(ctx,
+		`SELECT EXISTS(
+		   SELECT 1 FROM sp3_document_snapshot
+		   WHERE document_id = $1 AND workflow_status = 'approved'
+		 )`, docID).Scan(&has)
+	return has, err
+}
+
+// ListForWorkspaceForBiasa is like ListForWorkspace but filters out documents
+// that have never had an approved snapshot. Used when caller's only role is
+// 'user' (no working privileges).
+func (r *Repository) ListForWorkspaceForBiasa(ctx context.Context, workspaceID int64) ([]*Document, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, workspace_id, title, type::text, document_number, status::text,
+		       yjs_state_cache, yjs_cache_update_id, active_editor_count,
+		       created_at, created_by, updated_at, updated_by
+		  FROM sp3_document d
+		 WHERE d.workspace_id = $1 AND d.status != 'archived'
+		   AND EXISTS (
+		     SELECT 1 FROM sp3_document_snapshot s
+		     WHERE s.document_id = d.id AND s.workflow_status = 'approved'
+		   )
+		 ORDER BY updated_at DESC`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list documents (biasa): %w", err)
+	}
+	defer rows.Close()
+	out := []*Document{}
+	for rows.Next() {
+		var doc Document
+		if err := rows.Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
+			&doc.DocumentNumber, &doc.Status, &doc.YjsStateCache, &doc.YjsCacheUpdateID,
+			&doc.ActiveEditorCount,
+			&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy); err != nil {
+			return nil, err
+		}
+		out = append(out, &doc)
+	}
+	return out, rows.Err()
+}
+
+// CreateSnapshotInTx is CreateSnapshot but uses the provided transaction.
+// Used by TransitionDoc so the snapshot + status update commit atomically.
+func (r *Repository) CreateSnapshotInTx(ctx context.Context, tx pgx.Tx, in SnapshotInput) (*Snapshot, error) {
+	var s Snapshot
+	err := tx.QueryRow(ctx, `
+		INSERT INTO sp3_document_snapshot
+		    (document_id, taken_by, kind, label, workflow_status,
+		     yjs_state, content_json, last_update_id, transition_note)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		RETURNING id, document_id, taken_by, taken_at, kind::text, label,
+		          workflow_status::text, yjs_state, content_json, last_update_id, transition_note`,
+		in.DocumentID, in.TakenBy, in.Kind, in.Label, in.WorkflowStatus,
+		in.YjsState, in.ContentJSON, in.LastUpdateID, in.TransitionNote,
+	).Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
+		&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID, &s.TransitionNote)
+	if err != nil {
+		return nil, fmt.Errorf("insert snapshot (tx): %w", err)
+	}
+	return &s, nil
+}
+
 func (r *Repository) GetLatestPublishedSnapshot(ctx context.Context, docID int64) (*Snapshot, error) {
 	var s Snapshot
 	err := r.db.QueryRow(ctx, `
 		SELECT id, document_id, taken_by, taken_at, kind::text, label,
-		       workflow_status::text, yjs_state, content_json, last_update_id
+		       workflow_status::text, yjs_state, content_json, last_update_id, transition_note
 		FROM sp3_document_snapshot
 		WHERE document_id = $1 AND workflow_status = 'approved'
 		ORDER BY taken_at DESC LIMIT 1`, docID).
 		Scan(&s.ID, &s.DocumentID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label,
-			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID)
+			&s.WorkflowStatus, &s.YjsState, &s.ContentJSON, &s.LastUpdateID, &s.TransitionNote)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

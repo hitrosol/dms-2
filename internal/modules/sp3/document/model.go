@@ -55,6 +55,7 @@ type Snapshot struct {
 	YjsState       []byte          `json:"yjs_state,omitempty"`
 	ContentJSON    json.RawMessage `json:"content_json"`
 	LastUpdateID   *int64          `json:"last_update_id,omitempty"`
+	TransitionNote *string         `json:"transition_note,omitempty"`
 }
 
 // SnapshotContributor is a user who authored at least one op-log update in
@@ -73,6 +74,7 @@ type SnapshotSummary struct {
 	TakenAt        time.Time             `json:"taken_at"`
 	Kind           string                `json:"kind"`
 	Label          *string               `json:"label,omitempty"`
+	TransitionNote *string               `json:"transition_note,omitempty"`
 	WorkflowStatus string                `json:"workflow_status"`
 	Contributors   []SnapshotContributor `json:"contributors"`
 }
