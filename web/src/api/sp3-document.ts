@@ -5,6 +5,11 @@ import type {
   // collab additions:
   DocumentLoad, Snapshot, SnapshotSummary, CreateSnapshotInput,
 } from '@/modules/sp3/documents/types';
+import type {
+  AvailableTransitions,
+  TransitionResult,
+  DocumentStatus,
+} from '@/modules/sp3/documents/workflow/types';
 
 export async function fetchDocumentsInWorkspace(workspaceId: number): Promise<Document[]> {
   return api<Document[]>(`/sp3/workspace/${workspaceId}/document`);
@@ -81,4 +86,23 @@ export async function listPublishedHistory(id: number): Promise<SnapshotSummary[
 
 export async function getPublishedByID(documentId: number, snapshotId: number): Promise<Snapshot> {
   return api<Snapshot>(`/sp3/document/${documentId}/published/${snapshotId}`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Workflow endpoints
+// ─────────────────────────────────────────────────────────────────────────
+
+export async function fetchTransitions(docID: number): Promise<AvailableTransitions> {
+  return api<AvailableTransitions>(`/sp3/document/${docID}/transitions`);
+}
+
+export async function postTransition(
+  docID: number,
+  to: DocumentStatus,
+  note: string,
+): Promise<TransitionResult> {
+  return api<TransitionResult>(`/sp3/document/${docID}/transition`, {
+    method: 'POST',
+    body: JSON.stringify({ to, note }),
+  });
 }
