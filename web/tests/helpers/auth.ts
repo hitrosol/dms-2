@@ -7,6 +7,7 @@ export const E2E_APPROVER = { username: 'e2e_approver', password: 'e2epass123' }
 
 export const E2E_WORKSPACE_SLUG = 'e2e-workspace';
 export const E2E_DOCUMENT_TITLE = 'E2E Document';
+export const E2E_APPROVED_DOCUMENT_TITLE = 'E2E Approved Document';
 
 /** Submit the login form and wait until we land on the post-login shell. */
 export async function loginAs(page: Page, creds: { username: string; password: string }): Promise<void> {
@@ -30,13 +31,27 @@ export async function fetchE2EWorkspaceId(page: Page): Promise<number> {
   return ws.id;
 }
 
-/** Resolve the seeded document ID via the workspace-scoped document list. */
-export async function fetchE2EDocumentId(page: Page, workspaceId: number): Promise<number> {
+/** Resolve a seeded document's ID by title via the workspace-scoped list. */
+async function fetchE2EDocumentIdByTitle(
+  page: Page,
+  workspaceId: number,
+  title: string,
+): Promise<number> {
   const res = await page.request.get(`/api/v1/sp3/workspace/${workspaceId}/document`);
   if (!res.ok()) throw new Error(`document list ${res.status()}: ${await res.text()}`);
   const json = await res.json();
   const list = (json.data ?? []) as Array<{ id: number; title: string }>;
-  const doc = list.find((d) => d.title === E2E_DOCUMENT_TITLE);
-  if (!doc) throw new Error(`document "${E2E_DOCUMENT_TITLE}" not found — run "go run ./cmd/seed-e2e" first`);
+  const doc = list.find((d) => d.title === title);
+  if (!doc) throw new Error(`document "${title}" not found — run "go run ./cmd/seed-e2e" first`);
   return doc.id;
+}
+
+/** Resolve the seeded editable draft document ID (used by editor/comment/diagram/snapshot specs). */
+export async function fetchE2EDocumentId(page: Page, workspaceId: number): Promise<number> {
+  return fetchE2EDocumentIdByTitle(page, workspaceId, E2E_DOCUMENT_TITLE);
+}
+
+/** Resolve the seeded approved document ID (used by workflow + published specs). */
+export async function fetchE2EApprovedDocumentId(page: Page, workspaceId: number): Promise<number> {
+  return fetchE2EDocumentIdByTitle(page, workspaceId, E2E_APPROVED_DOCUMENT_TITLE);
 }

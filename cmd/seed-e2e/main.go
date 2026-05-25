@@ -46,8 +46,9 @@ const (
 	wsName = "E2E Workspace"
 	wsSlug = "e2e-workspace"
 
-	docTitle = "E2E Document"
-	docType  = "sop"
+	docTitle         = "E2E Document"
+	docApprovedTitle = "E2E Approved Document"
+	docType          = "sop"
 )
 
 func main() {
@@ -139,14 +140,21 @@ func main() {
 		os.Exit(1)
 	}
 
-	docID, err := ensureDocument(ctx, pool, wsID, adminID)
+	docID, err := ensureDocument(ctx, pool, wsID, adminID, docTitle)
 	if err != nil {
 		logger.Error("seed document", "err", err)
 		os.Exit(1)
 	}
 	logger.Info("seed-e2e: document", "title", docTitle, "id", docID)
 
-	if err := ensureApprovedSnapshot(ctx, pool, logger, docID, adminID); err != nil {
+	approvedDocID, err := ensureDocument(ctx, pool, wsID, adminID, docApprovedTitle)
+	if err != nil {
+		logger.Error("seed approved document", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("seed-e2e: document", "title", docApprovedTitle, "id", approvedDocID)
+
+	if err := ensureApprovedSnapshot(ctx, pool, logger, approvedDocID, adminID); err != nil {
 		logger.Error("seed approved snapshot", "err", err)
 		os.Exit(1)
 	}
@@ -281,9 +289,9 @@ func ensureApprovedSnapshot(ctx context.Context, pool *pgxpool.Pool, logger *slo
 	return nil
 }
 
-// ensureDocument inserts the E2E Document if absent (by workspace_id + title).
+// ensureDocument inserts a document if absent (by workspace_id + title).
 // Empty content; tests fill it in via UI.
-func ensureDocument(ctx context.Context, pool *pgxpool.Pool, wsID, createdBy int64) (int64, error) {
+func ensureDocument(ctx context.Context, pool *pgxpool.Pool, wsID, createdBy int64, title string) (int64, error) {
 	var id int64
 	err := pool.QueryRow(ctx, `
 		WITH ins AS (
@@ -297,7 +305,7 @@ func ensureDocument(ctx context.Context, pool *pgxpool.Pool, wsID, createdBy int
 		SELECT id FROM ins
 		UNION ALL
 		SELECT id FROM sp3_document WHERE workspace_id = $1::bigint AND title = $2::varchar
-		LIMIT 1`, wsID, docTitle, docType, createdBy).Scan(&id)
+		LIMIT 1`, wsID, title, docType, createdBy).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("document upsert: %w", err)
 	}
