@@ -120,6 +120,29 @@ export const DiagramNode = Node.create({
           return changed ? tr : null;
         },
       }),
+      new Plugin({
+        key: new PluginKey('diagramIdUniq'),
+        appendTransaction: (transactions, _oldState, newState) => {
+          if (!transactions.some((t) => t.docChanged)) return null;
+          const seen = new Set<string>();
+          const tr = newState.tr;
+          let changed = false;
+          newState.doc.descendants((node, pos) => {
+            if (node.type.name !== 'diagram') return true;
+            const id = node.attrs.diagramId as string | null;
+            if (!id || seen.has(id)) {
+              const newId = genId();
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, diagramId: newId });
+              seen.add(newId);
+              changed = true;
+            } else {
+              seen.add(id);
+            }
+            return true;
+          });
+          return changed ? tr : null;
+        },
+      }),
     ];
   },
 });
