@@ -230,6 +230,54 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
     );
   }
 
+  // First-edit heuristic: source has no elements yet → user hasn't drawn.
+  // Open in maximized modal overlay for room to draw. Subsequent edits
+  // (elements already exist) use the inline card size.
+  const parsedInitial = parseSource(source);
+  const isFirstEdit = !('error' in parsedInitial) && parsedInitial.elements.length === 0;
+
+  const editorBody = (
+    <>
+      <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40">
+        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Excalidraw diagram{isFirstEdit ? ' — gambar dulu, klik Selesai saat selesai' : ''}
+        </span>
+        <button
+          type="button"
+          onClick={flushAndClose}
+          className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90"
+        >
+          Selesai
+        </button>
+      </div>
+      <div className={isFirstEdit ? 'flex-1 min-h-0' : 'h-[500px]'}>
+        <ExcalidrawComponent
+          initialData={initialData}
+          onChange={handleChange}
+          excalidrawAPI={(api: ExcalidrawApi) => { apiRef.current = api; }}
+        />
+      </div>
+    </>
+  );
+
+  if (isFirstEdit) {
+    return (
+      <div
+        ref={wrapperRef}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            flushAndClose();
+          }
+        }}
+        className="fixed inset-0 z-50 flex flex-col bg-background border border-border outline-none"
+      >
+        {editorBody}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={wrapperRef}
@@ -242,25 +290,7 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
       }}
       className="border border-border rounded-md overflow-hidden outline-none"
     >
-      <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Excalidraw diagram
-        </span>
-        <button
-          type="button"
-          onClick={flushAndClose}
-          className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90"
-        >
-          Selesai
-        </button>
-      </div>
-      <div className="h-[500px]">
-        <ExcalidrawComponent
-          initialData={initialData}
-          onChange={handleChange}
-          excalidrawAPI={(api: ExcalidrawApi) => { apiRef.current = api; }}
-        />
-      </div>
+      {editorBody}
     </div>
   );
 }
