@@ -18,6 +18,7 @@ export function GeneralForm({ workspace }: Props) {
   const [name, setName] = useState(workspace.name);
   const [description, setDescription] = useState(workspace.description ?? '');
   const [pattern, setPattern] = useState(workspace.numbering_pattern);
+  const [deptCode, setDeptCode] = useState(workspace.dept_code ?? '');
 
   const mut = useMutation({
     mutationFn: () =>
@@ -25,6 +26,7 @@ export function GeneralForm({ workspace }: Props) {
         name,
         description: description || undefined,
         numbering_pattern: pattern,
+        dept_code: deptCode,
       }),
     onSuccess: (ws) => {
       qc.invalidateQueries({ queryKey: ['sp3-workspace', ws.id] });
@@ -40,7 +42,8 @@ export function GeneralForm({ workspace }: Props) {
   const dirty =
     name !== workspace.name ||
     description !== (workspace.description ?? '') ||
-    pattern !== workspace.numbering_pattern;
+    pattern !== workspace.numbering_pattern ||
+    deptCode !== (workspace.dept_code ?? '');
 
   return (
     <form
@@ -78,6 +81,21 @@ export function GeneralForm({ workspace }: Props) {
         />
       </div>
       <div className="space-y-1.5">
+        <Label htmlFor="dept-code">Kode Departemen</Label>
+        <Input
+          id="dept-code"
+          value={deptCode}
+          onChange={(e) => setDeptCode(e.target.value)}
+          maxLength={32}
+          placeholder="contoh: HRD"
+          className="font-mono"
+        />
+        <p className="text-xs text-muted-foreground">
+          Akan menggantikan token <code>{'{DEPT}'}</code> di pola penomoran.
+          Kosongkan jika tidak digunakan.
+        </p>
+      </div>
+      <div className="space-y-1.5">
         <Label htmlFor="pattern">Pola Penomoran Dokumen</Label>
         <Input
           id="pattern"
@@ -86,7 +104,10 @@ export function GeneralForm({ workspace }: Props) {
           className="font-mono"
         />
         <p className="text-xs text-muted-foreground">
-          Token: <code>{'{TYPE}'}</code>, <code>{'{DEPT}'}</code>, <code>{'{YYYY}'}</code>, <code>{'{NNN}'}</code>.
+          Token tersedia: <code>{'{TYPE}'}</code>, <code>{'{DEPT}'}</code>,{' '}
+          <code>{'{YYYY}'}</code>, <code>{'{MM}'}</code>, <code>{'{N}'}</code>/
+          <code>{'{NN}'}</code>/<code>{'{NNN}'}</code>/<code>{'{NNNN}'}</code>{' '}
+          (counter, padding sesuai jumlah N). Counter reset tiap tahun per (workspace, tipe).
         </p>
       </div>
       <div className="flex justify-end gap-2 pt-2">

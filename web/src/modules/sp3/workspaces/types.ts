@@ -4,6 +4,7 @@ export interface Workspace {
   slug: string;
   description?: string | null;
   numbering_pattern: string;
+  dept_code?: string | null;
   settings?: unknown;
   is_favorite: boolean;
   member_count: number;
@@ -62,10 +63,12 @@ export interface CreateWorkspaceInput {
   slug: string;
   description?: string;
   numbering_pattern?: string;
+  dept_code?: string;
 }
 
 export interface UpdateWorkspaceInput {
   name?: string;
   description?: string;
   numbering_pattern?: string;
+  dept_code?: string;
 }

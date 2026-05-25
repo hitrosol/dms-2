@@ -297,11 +297,28 @@ export function DocumentPageCollab() {
       <div className="flex gap-4 items-stretch">
         <Card className="flex-1 min-w-0 p-6">
           {docQuery.data && (
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
-              <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
-              <WorkflowStatusBadge status={docQuery.data.status as DocumentStatus} />
-              <WorkflowActions docID={docQuery.data.id} currentStatus={docQuery.data.status as DocumentStatus} />
+            <div className="mb-6 space-y-3">
+              <div className="flex items-center gap-3 text-sm">
+                <Badge variant="outline" className="uppercase tracking-wide font-medium">
+                  {TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}
+                </Badge>
+                {docQuery.data.document_number ? (
+                  <span className="font-mono text-muted-foreground select-all">
+                    {docQuery.data.document_number}
+                  </span>
+                ) : (
+                  <span className="text-xs italic text-muted-foreground/70">
+                    belum bernomor
+                  </span>
+                )}
+              </div>
+              <h1 className="text-3xl font-semibold tracking-tight leading-tight">
+                {docQuery.data.title}
+              </h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <WorkflowStatusBadge status={docQuery.data.status as DocumentStatus} />
+                <WorkflowActions docID={docQuery.data.id} currentStatus={docQuery.data.status as DocumentStatus} />
+              </div>
             </div>
           )}
           {docQuery.data && (

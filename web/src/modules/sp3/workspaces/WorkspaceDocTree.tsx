@@ -63,10 +63,17 @@ export function WorkspaceDocTree({ workspaceId }: Props) {
                 ? 'bg-accent text-accent-foreground font-medium'
                 : 'hover:bg-muted/50',
             )}
-            title={d.title}
+            title={d.document_number ? `${d.document_number} — ${d.title}` : d.title}
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate flex-1">{d.title}</span>
+            <span className="truncate flex-1">
+              {d.document_number && (
+                <span className="font-mono text-xs text-muted-foreground mr-1.5">
+                  {d.document_number}
+                </span>
+              )}
+              {d.title}
+            </span>
             <WorkflowStatusBadge status={d.status as DocumentStatus} size="sm" />
           </Link>
         ))
