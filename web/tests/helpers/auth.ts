@@ -2,6 +2,8 @@ import { type Page } from '@playwright/test';
 
 export const E2E_ADMIN = { username: 'e2e_admin', password: 'e2epass123' };
 export const E2E_BIASA = { username: 'e2e_biasa', password: 'e2epass123' };
+export const E2E_REVIEWER = { username: 'e2e_reviewer', password: 'e2epass123' };
+export const E2E_APPROVER = { username: 'e2e_approver', password: 'e2epass123' };
 
 export const E2E_WORKSPACE_SLUG = 'e2e-workspace';
 export const E2E_DOCUMENT_TITLE = 'E2E Document';

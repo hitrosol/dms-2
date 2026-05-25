@@ -33,6 +33,16 @@ const (
 	biasaName     = "E2E Biasa"
 	biasaEmail    = "e2e_biasa@dms.local"
 
+	reviewerUsername = "e2e_reviewer"
+	reviewerPassword = "e2epass123"
+	reviewerName     = "E2E Reviewer"
+	reviewerEmail    = "e2e_reviewer@dms.local"
+
+	approverUsername = "e2e_approver"
+	approverPassword = "e2epass123"
+	approverName     = "E2E Approver"
+	approverEmail    = "e2e_approver@dms.local"
+
 	wsName = "E2E Workspace"
 	wsSlug = "e2e-workspace"
 
@@ -74,6 +84,20 @@ func main() {
 		os.Exit(1)
 	}
 
+	reviewerID, err := ensureUser(ctx, pool, logger, userRepo, partnerRepo, groupRepo,
+		reviewerUsername, reviewerPassword, reviewerName, reviewerEmail, false)
+	if err != nil {
+		logger.Error("seed reviewer", "err", err)
+		os.Exit(1)
+	}
+
+	approverID, err := ensureUser(ctx, pool, logger, userRepo, partnerRepo, groupRepo,
+		approverUsername, approverPassword, approverName, approverEmail, false)
+	if err != nil {
+		logger.Error("seed approver", "err", err)
+		os.Exit(1)
+	}
+
 	wsID, err := ensureWorkspace(ctx, pool, adminID)
 	if err != nil {
 		logger.Error("seed workspace", "err", err)
@@ -89,6 +113,14 @@ func main() {
 		logger.Error("add biasa member", "err", err)
 		os.Exit(1)
 	}
+	if err := ensureMember(ctx, pool, wsID, reviewerID); err != nil {
+		logger.Error("add reviewer member", "err", err)
+		os.Exit(1)
+	}
+	if err := ensureMember(ctx, pool, wsID, approverID); err != nil {
+		logger.Error("add approver member", "err", err)
+		os.Exit(1)
+	}
 
 	if err := ensureRole(ctx, pool, wsID, adminID, "admin_sp3"); err != nil {
 		logger.Error("assign admin_sp3", "err", err)
@@ -98,6 +130,14 @@ func main() {
 		logger.Error("assign user role", "err", err)
 		os.Exit(1)
 	}
+	if err := ensureRole(ctx, pool, wsID, reviewerID, "reviewer"); err != nil {
+		logger.Error("assign reviewer role", "err", err)
+		os.Exit(1)
+	}
+	if err := ensureRole(ctx, pool, wsID, approverID, "approver"); err != nil {
+		logger.Error("assign approver role", "err", err)
+		os.Exit(1)
+	}
 
 	docID, err := ensureDocument(ctx, pool, wsID, adminID)
 	if err != nil {
@@ -105,6 +145,11 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("seed-e2e: document", "title", docTitle, "id", docID)
+
+	if err := ensureApprovedSnapshot(ctx, pool, logger, docID, adminID); err != nil {
+		logger.Error("seed approved snapshot", "err", err)
+		os.Exit(1)
+	}
 }
 
 // ensureUser creates or refreshes a user by username. addToSuperadmin=true
@@ -200,6 +245,39 @@ func ensureRole(ctx context.Context, pool *pgxpool.Pool, wsID, userID int64, rol
 	if err != nil {
 		return fmt.Errorf("role upsert: %w", err)
 	}
+	return nil
+}
+
+// ensureApprovedSnapshot drives the seed doc to 'approved' so the biasa user has
+// at least one published version visible on first run. Idempotent: skips if an
+// approved snapshot already exists for the document.
+func ensureApprovedSnapshot(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, docID, adminID int64) error {
+	var existing int
+	if err := pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM sp3_document_snapshot
+		  WHERE document_id = $1 AND workflow_status = 'approved'`,
+		docID).Scan(&existing); err != nil {
+		return fmt.Errorf("count approved snapshots: %w", err)
+	}
+	if existing > 0 {
+		logger.Info("seed-e2e: approved snapshot already present", "doc_id", docID)
+		return nil
+	}
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO sp3_document_snapshot
+		  (document_id, taken_by, kind, label, workflow_status, yjs_state, content_json, transition_note)
+		VALUES ($1, $2, 'transition', NULL, 'approved', '\x'::bytea, '{}'::jsonb, 'Seed approved version')
+	`, docID, adminID); err != nil {
+		return fmt.Errorf("insert approved snapshot: %w", err)
+	}
+
+	if _, err := pool.Exec(ctx,
+		`UPDATE sp3_document SET status='approved' WHERE id=$1`, docID); err != nil {
+		return fmt.Errorf("update document status: %w", err)
+	}
+
+	logger.Info("seed-e2e: drove document to approved", "doc_id", docID)
 	return nil
 }
 
