@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { AlertTriangle } from 'lucide-react';
 import { updateWorkspace } from '@/api/sp3-workspace';
 import { ApiError } from '@/api/types';
 import type { Workspace } from './types';
@@ -8,6 +9,7 @@ import { Input } from '@/ui/input';
 import { Label } from '@/ui/label';
 import { Textarea } from '@/ui/textarea';
 import { Button } from '@/ui/button';
+import { renderNumber, validatePattern } from './renderNumber';
 
 interface Props {
   workspace: Workspace;
@@ -44,6 +46,18 @@ export function GeneralForm({ workspace }: Props) {
     description !== (workspace.description ?? '') ||
     pattern !== workspace.numbering_pattern ||
     deptCode !== (workspace.dept_code ?? '');
+
+  // Live preview of how the pattern renders for the next SOP this year.
+  // Counter is shown as 1; dept_code falls back to a hint if blank.
+  const patternError = useMemo(() => validatePattern(pattern), [pattern]);
+  const preview = useMemo(() => {
+    if (patternError) return null;
+    const now = new Date();
+    return renderNumber(pattern, 'sop', deptCode, now.getFullYear(), now.getMonth() + 1, 1);
+  }, [pattern, deptCode, patternError]);
+
+  const patternChanged = pattern !== workspace.numbering_pattern;
+  const showNumberingWarning = workspace.numbering_used && patternChanged;
 
   return (
     <form
@@ -102,16 +116,42 @@ export function GeneralForm({ workspace }: Props) {
           value={pattern}
           onChange={(e) => setPattern(e.target.value)}
           className="font-mono"
+          aria-invalid={patternError !== null}
         />
+        {preview && (
+          <p className="text-xs text-muted-foreground">
+            Contoh:{' '}
+            <span className="font-mono font-medium text-foreground">{preview}</span>
+            <span className="ml-2 text-muted-foreground/70">
+              (SOP berikutnya tahun ini)
+            </span>
+          </p>
+        )}
+        {patternError && (
+          <p className="text-xs text-destructive">{patternError}</p>
+        )}
         <p className="text-xs text-muted-foreground">
           Token tersedia: <code>{'{TYPE}'}</code>, <code>{'{DEPT}'}</code>,{' '}
           <code>{'{YYYY}'}</code>, <code>{'{MM}'}</code>, <code>{'{N}'}</code>/
           <code>{'{NN}'}</code>/<code>{'{NNN}'}</code>/<code>{'{NNNN}'}</code>{' '}
           (counter, padding sesuai jumlah N). Counter reset tiap tahun per (workspace, tipe).
         </p>
+        {showNumberingWarning && (
+          <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              Workspace ini sudah punya dokumen bernomor. Mengubah pola sekarang akan
+              membuat nomor dokumen baru berbeda format dari dokumen lama. Counter
+              tidak ter-reset oleh perubahan ini.
+            </span>
+          </div>
+        )}
       </div>
       <div className="flex justify-end gap-2 pt-2">
-        <Button type="submit" disabled={mut.isPending || !dirty}>
+        <Button
+          type="submit"
+          disabled={mut.isPending || !dirty || patternError !== null}
+        >
           {mut.isPending ? 'Menyimpan...' : 'Simpan'}
         </Button>
       </div>

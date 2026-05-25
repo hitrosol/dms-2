@@ -87,10 +87,18 @@ export function DocumentList({ workspaceId, canCreate }: Props) {
         <Link key={d.id} to={`/sp3/workspaces/${workspaceId}/doc/${d.id}`} className="block">
           <Card className="p-4 h-full hover:border-primary hover:shadow-sm-soft transition-colors">
             <div className="flex items-center gap-2 mb-2">
-              <Badge variant="outline" className="text-xs">{TYPE_LABEL[d.type] ?? d.type}</Badge>
-              <span className="text-xs text-muted-foreground font-mono">
-                {d.document_number ?? 'Draft'}
-              </span>
+              <Badge variant="outline" className="text-xs uppercase tracking-wide">
+                {TYPE_LABEL[d.type] ?? d.type}
+              </Badge>
+              {d.document_number ? (
+                <span className="text-xs text-muted-foreground font-mono">
+                  {d.document_number}
+                </span>
+              ) : (
+                <span className="text-xs italic text-muted-foreground/60">
+                  belum bernomor
+                </span>
+              )}
             </div>
             <div className="flex items-start justify-between gap-2 mb-2">
               <h3 className="font-medium text-foreground line-clamp-2 flex-1">{d.title}</h3>

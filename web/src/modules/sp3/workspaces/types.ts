@@ -5,6 +5,7 @@ export interface Workspace {
   description?: string | null;
   numbering_pattern: string;
   dept_code?: string | null;
+  numbering_used: boolean;
   settings?: unknown;
   is_favorite: boolean;
   member_count: number;
