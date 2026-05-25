@@ -18,9 +18,11 @@ interface Props {
   onEditorReady?: (editor: Editor) => void;
   /** Status callback so parent can render its own connection indicator. */
   onCollabStatus?: (status: CollabStatus) => void;
+  /** When true (workflow status ∈ {approved, archived}), forces editable=false regardless of collab mode. */
+  lockedByStatus?: boolean;
 }
 
-export function EditorChromeCollab({ docId, currentUser, className, topSlot, onAddComment, onEditorReady, onCollabStatus }: Props) {
+export function EditorChromeCollab({ docId, currentUser, className, topSlot, onAddComment, onEditorReady, onCollabStatus, lockedByStatus }: Props) {
   const collab = useCollabDoc(docId);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function EditorChromeCollab({ docId, currentUser, className, topSlot, onA
     <ReadyEditor
       doc={collab.doc}
       provider={collab.provider}
-      editable={collab.mode === 'editor'}
+      editable={collab.mode === 'editor' && !lockedByStatus}
       currentUser={currentUser}
       className={className}
       topSlot={topSlot}

@@ -27,6 +27,10 @@ import { CollabStatusPill } from './editor/CollabStatusPill';
 import { SnapshotMenu } from './editor/SnapshotMenu';
 import { useResolvedRoles, canRead, canWrite, canDelete } from './hooks/useResolvedRoles';
 import type { CollabStatus } from './editor/useCollabDoc';
+import { WorkflowStatusBadge } from './workflow/WorkflowStatusBadge';
+import { WorkflowActions } from './workflow/WorkflowActions';
+import { WorkflowLockBanner } from './workflow/WorkflowLockBanner';
+import type { DocumentStatus } from './workflow/types';
 
 const TYPE_LABEL: Record<string, string> = {
   kebijakan: 'Kebijakan',
@@ -221,6 +225,7 @@ export function DocumentPageCollab() {
               <div className="mb-4 flex items-center gap-2">
                 <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
                 <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
+                <WorkflowStatusBadge status={docQuery.data.status as DocumentStatus} />
               </div>
               <PublishedView docId={documentId} />
             </>
@@ -231,6 +236,13 @@ export function DocumentPageCollab() {
   }
 
   // Editor / live-viewer path -------------------------------------------------
+  // Workflow status lock — approved & archived are read-only at the editor
+  // level. The collab-authz tier ('viewer') already enforces this server-side;
+  // this flag mirrors that on the client so the TipTap editor never allows
+  // local edits to appear before being rejected by the server.
+  const docStatus = docQuery.data?.status as DocumentStatus | undefined;
+  const isStatusLocked = docStatus === 'approved' || docStatus === 'archived';
+
   // Dedupe awareness states by user.id — the same user opening multiple tabs
   // broadcasts multiple awareness rows but should count as one person.
   const peerCount = (() => {
@@ -285,10 +297,15 @@ export function DocumentPageCollab() {
       <div className="flex gap-4 items-stretch">
         <Card className="flex-1 min-w-0 p-6">
           {docQuery.data && (
-            <div className="mb-4 flex items-center gap-2">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
               <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
               <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
+              <WorkflowStatusBadge status={docQuery.data.status as DocumentStatus} />
+              <WorkflowActions docID={docQuery.data.id} currentStatus={docQuery.data.status as DocumentStatus} />
             </div>
+          )}
+          {docQuery.data && (
+            <WorkflowLockBanner status={docQuery.data.status as DocumentStatus} />
           )}
           <EditorChromeCollab
             key={reloadKey}
@@ -297,6 +314,7 @@ export function DocumentPageCollab() {
             onCollabStatus={setCollabStatus}
             onEditorReady={setEditor}
             onAddComment={handleAddComment}
+            lockedByStatus={isStatusLocked}
           />
         </Card>
         {commentsOpen && (
