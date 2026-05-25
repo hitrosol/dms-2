@@ -27,6 +27,10 @@ func (fakeCodec) Materialize(_ context.Context, _ int64, _ [][]byte) (*document.
 	}, nil
 }
 
+func (fakeCodec) MaterializeDiff(_ context.Context, _, _ [][]byte, _ map[int64]document.AuthorInfo) (json.RawMessage, error) {
+	return json.RawMessage(`{"type":"doc","content":[]}`), nil
+}
+
 // fakeRoles always returns a fixed set of roles for any user/workspace.
 // For these tests we grant "drafter" so write paths are allowed.
 type fakeRoles struct{ roles []string }

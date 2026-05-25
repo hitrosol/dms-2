@@ -13,10 +13,37 @@ import (
 )
 
 var (
-	ErrForbidden         = errors.New("document: forbidden")
-	ErrInvalidInput      = errors.New("document: invalid input")
-	ErrWorkspaceNotFound = errors.New("document: workspace not found")
+	ErrForbidden          = errors.New("document: forbidden")
+	ErrInvalidInput       = errors.New("document: invalid input")
+	ErrWorkspaceNotFound  = errors.New("document: workspace not found")
+	ErrTransitionConflict = errors.New("document: status changed concurrently")
 )
+
+// TransitionResult is the payload returned after a successful transition.
+type TransitionResult struct {
+	Document *Document `json:"document"`
+	Snapshot *Snapshot `json:"snapshot"`
+}
+
+// AvailableTransitions describes which transitions the caller may trigger from
+// the current state.
+type AvailableTransitions struct {
+	CurrentStatus string       `json:"current_status"`
+	Available     []Transition `json:"available"`
+}
+
+// effectiveViewerKind classifies a workspace-member's roles for visibility:
+//
+//	"biasa"   — only "user" role (or empty); strictly read-only, sees only approved
+//	"working" — has at least one role beyond "user" (drafter/reviewer/approver/admin_sp3)
+func effectiveViewerKind(roles []string) string {
+	for _, r := range roles {
+		if r != "user" {
+			return "working"
+		}
+	}
+	return "biasa"
+}
 
 // Roles that allow VIEWING documents in a workspace.
 var readRoles = map[string]bool{
@@ -432,6 +459,140 @@ func (s *Service) ListPublished(ctx context.Context, docID, userID int64) ([]Sna
 	if err != nil { return nil, err }
 	if len(rr.Roles) == 0 { return nil, ErrForbidden }
 	return s.repo.ListPublishedSnapshots(ctx, docID)
+}
+
+// TransitionDoc moves a document from its current status to `to`, atomically:
+//  1. Validates caller's workspace roles allow the transition.
+//  2. Materializes current Yjs state to snapshot content.
+//  3. In a single DB transaction: insert snapshot (kind='transition') +
+//     UPDATE sp3_document.status WHERE status = currentStatus (optimistic
+//     concurrency); on row-count 0 → ErrTransitionConflict.
+//  4. Commits and returns updated doc + snapshot.
+func (s *Service) TransitionDoc(ctx context.Context, workspaceID, docID, callerUserID int64, to, note string) (*TransitionResult, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if doc.WorkspaceID != workspaceID {
+		return nil, ErrNotFound
+	}
+
+	resolved, err := s.roles.ResolveUserRoles(ctx, workspaceID, callerUserID)
+	if err != nil {
+		return nil, err
+	}
+	if !CanTransition(doc.Status, to, resolved.Roles) {
+		return nil, ErrForbidden
+	}
+
+	if len(note) > 2000 {
+		return nil, fmt.Errorf("%w: transition note too long", ErrInvalidInput)
+	}
+
+	// Materialize current Yjs state — mirrors CreateSnapshot's pattern.
+	chunks, lastUpdateID, err := s.repo.LoadStateWithReplay(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	mat, err := s.codec.Materialize(ctx, docID, chunks)
+	if err != nil {
+		return nil, fmt.Errorf("materialize: %w", err)
+	}
+
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("transition begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var notePtr *string
+	if note != "" {
+		notePtr = &note
+	}
+
+	snap, err := s.repo.CreateSnapshotInTx(ctx, tx, SnapshotInput{
+		DocumentID:     docID,
+		TakenBy:        callerUserID,
+		Kind:           "transition",
+		Label:          nil,
+		WorkflowStatus: to,
+		YjsState:       mat.MergedState,
+		ContentJSON:    mat.ContentJSON,
+		LastUpdateID:   lastUpdateID,
+		TransitionNote: notePtr,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	ok, err := s.repo.UpdateStatus(ctx, tx, docID, doc.Status, to)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrTransitionConflict
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("transition commit: %w", err)
+	}
+
+	doc, err = s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &TransitionResult{Document: doc, Snapshot: snap}, nil
+}
+
+// AvailableTransitions returns the legal next transitions for the caller given
+// the document's current status and the caller's workspace roles.
+func (s *Service) AvailableTransitions(ctx context.Context, workspaceID, docID, callerUserID int64) (*AvailableTransitions, error) {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if doc.WorkspaceID != workspaceID {
+		return nil, ErrNotFound
+	}
+
+	resolved, err := s.roles.ResolveUserRoles(ctx, workspaceID, callerUserID)
+	if err != nil {
+		return nil, err
+	}
+	if len(resolved.Roles) == 0 {
+		return nil, ErrForbidden
+	}
+
+	return &AvailableTransitions{
+		CurrentStatus: doc.Status,
+		Available:     AllowedTransitionsForRole(doc.Status, resolved.Roles),
+	}, nil
+}
+
+// EffectiveViewerKind exposes the viewerKind classifier for handler use.
+func (s *Service) EffectiveViewerKind(ctx context.Context, workspaceID, callerUserID int64) (string, error) {
+	resolved, err := s.roles.ResolveUserRoles(ctx, workspaceID, callerUserID)
+	if err != nil {
+		return "", err
+	}
+	if len(resolved.Roles) == 0 {
+		return "", ErrForbidden
+	}
+	return effectiveViewerKind(resolved.Roles), nil
+}
+
+// ListForWorkspaceByViewer dispatches to ListForWorkspace or ListForWorkspaceForBiasa
+// based on the caller's effective viewer kind.
+func (s *Service) ListForWorkspaceByViewer(ctx context.Context, workspaceID, callerUserID int64) ([]*Document, error) {
+	kind, err := s.EffectiveViewerKind(ctx, workspaceID, callerUserID)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "biasa" {
+		return s.repo.ListForWorkspaceForBiasa(ctx, workspaceID)
+	}
+	return s.repo.ListForWorkspace(ctx, workspaceID)
 }
 
 func (s *Service) GetPublishedByID(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {
