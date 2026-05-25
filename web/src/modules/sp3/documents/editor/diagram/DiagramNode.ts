@@ -29,6 +29,7 @@ export interface DiagramAttrs {
   source: string;
   version: number;
   width: number | null;
+  align: 'left' | 'center' | 'right';
 }
 
 declare module '@tiptap/core' {
@@ -82,6 +83,14 @@ export const DiagramNode = Node.create({
           return { 'data-width': String(attrs.width) };
         },
       },
+      align: {
+        default: 'left',
+        parseHTML: (el) => {
+          const v = (el as HTMLElement).getAttribute('data-align');
+          return v === 'left' || v === 'center' || v === 'right' ? v : 'left';
+        },
+        renderHTML: (attrs) => (attrs.align ? { 'data-align': attrs.align } : {}),
+      },
     };
   },
 
@@ -108,6 +117,7 @@ export const DiagramNode = Node.create({
             source: clampSource(attrs.source ?? '', DIAGRAM_MAX_SOURCE_BYTES),
             version: attrs.version ?? 1,
             width: attrs.width ?? null,
+            align: attrs.align ?? 'left',
           };
           return chain().insertContent({ type: this.name, attrs: full }).run();
         },

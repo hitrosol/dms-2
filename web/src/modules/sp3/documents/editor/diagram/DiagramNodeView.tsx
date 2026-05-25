@@ -1,6 +1,7 @@
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Edit2, Trash2, Copy, Workflow } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { Edit2, Trash2, Copy, Workflow, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import { loadDriver } from './registry';
 import type { DiagramDriver, DiagramKind } from './types';
 import { useDiagramLock } from './useDiagramLock';
@@ -10,11 +11,19 @@ type Mode = 'view' | 'edit';
 
 const MIN_WIDTH = 200;
 
+type Align = 'left' | 'center' | 'right';
+const ALIGN_JUSTIFY: Record<Align, CSSProperties['justifyContent']> = {
+  left: 'flex-start',
+  center: 'center',
+  right: 'flex-end',
+};
+
 export function DiagramNodeView(props: NodeViewProps) {
   const { node, editor, deleteNode } = props;
   const kind = (node.attrs.kind ?? 'mermaid') as DiagramKind;
   const source = String(node.attrs.source ?? '');
   const version = Number(node.attrs.version ?? 1);
+  const align = ((node.attrs.align as string) || 'left') as Align;
 
   // TODO(task-7): mode state resets on NodeView remount (TipTap remounts on
   // structural changes/collab restore). Editor (Task 7) flushes source via
@@ -88,10 +97,12 @@ export function DiagramNodeView(props: NodeViewProps) {
 
   if (loadError) {
     return (
-      <NodeViewWrapper className="my-4 border border-destructive/40 rounded-md p-3 text-sm">
-        <div className="flex items-center gap-2 text-destructive">
-          <Workflow className="w-4 h-4" />
-          <span>Driver diagram gagal dimuat: {loadError}</span>
+      <NodeViewWrapper as="div" className="my-4 flex" style={{ justifyContent: ALIGN_JUSTIFY[align] }}>
+        <div className="border border-destructive/40 rounded-md p-3 text-sm">
+          <div className="flex items-center gap-2 text-destructive">
+            <Workflow className="w-4 h-4" />
+            <span>Driver diagram gagal dimuat: {loadError}</span>
+          </div>
         </div>
       </NodeViewWrapper>
     );
@@ -99,8 +110,10 @@ export function DiagramNodeView(props: NodeViewProps) {
 
   if (!driver) {
     return (
-      <NodeViewWrapper className="my-4 border border-border rounded-md p-6 text-sm text-muted-foreground">
-        Memuat diagram…
+      <NodeViewWrapper as="div" className="my-4 flex" style={{ justifyContent: ALIGN_JUSTIFY[align] }}>
+        <div className="border border-border rounded-md p-6 text-sm text-muted-foreground">
+          Memuat diagram…
+        </div>
       </NodeViewWrapper>
     );
   }
@@ -113,88 +126,122 @@ export function DiagramNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={containerRef}
-      className="my-4 border border-border rounded-md group relative"
+      as="div"
+      className="my-4 flex"
+      style={{ justifyContent: ALIGN_JUSTIFY[align] }}
       data-diagram-id={node.attrs.diagramId}
       data-kind={kind}
-      style={width ? { width: `${width}px`, maxWidth: '100%' } : undefined}
     >
-      {lock.lockedByOther && (
-        <DiagramLockBanner
-          userName={lock.lockedByOther.userName}
-          userColor={lock.lockedByOther.userColor}
-        />
-      )}
-      {editable && mode === 'view' && (
-        <div
-          className={
-            `absolute top-2 right-2 gap-1 bg-popover border border-border rounded shadow-sm p-1 z-10 ${
-              props.selected ? 'flex' : 'hidden group-hover:flex'
-            }`
-          }
-        >
-          <button
-            type="button"
-            onClick={enterEdit}
-            disabled={!!lock.lockedByOther}
-            className={`p-1 rounded ${lock.lockedByOther ? 'opacity-40 cursor-not-allowed' : 'hover:bg-muted'}`}
-            title={lock.lockedByOther ? `Sedang diedit oleh ${lock.lockedByOther.userName}` : 'Edit'}
-            aria-label="Edit diagram"
+      <div
+        ref={containerRef}
+        className="border border-border rounded-md group relative inline-block max-w-full"
+        style={width ? { width: `${width}px` } : undefined}
+      >
+        {lock.lockedByOther && (
+          <DiagramLockBanner
+            userName={lock.lockedByOther.userName}
+            userColor={lock.lockedByOther.userColor}
+          />
+        )}
+        {editable && mode === 'view' && (
+          <div
+            className={
+              `absolute top-2 right-2 gap-1 bg-popover border border-border rounded shadow-sm p-1 z-10 ${
+                props.selected ? 'flex' : 'hidden group-hover:flex'
+              }`
+            }
           >
-            <Edit2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={copySource}
-            className="p-1 hover:bg-muted rounded"
-            title="Salin kode"
-            aria-label="Salin kode diagram"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => deleteNode()}
-            className="p-1 hover:bg-muted rounded text-destructive"
-            title="Hapus"
-            aria-label="Hapus diagram"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => props.updateAttributes({ align: 'left' })}
+              className={`p-1 rounded ${align === 'left' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
+              title="Rata kiri"
+              aria-label="Rata kiri"
+            >
+              <AlignLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => props.updateAttributes({ align: 'center' })}
+              className={`p-1 rounded ${align === 'center' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
+              title="Rata tengah"
+              aria-label="Rata tengah"
+            >
+              <AlignCenter className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => props.updateAttributes({ align: 'right' })}
+              className={`p-1 rounded ${align === 'right' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
+              title="Rata kanan"
+              aria-label="Rata kanan"
+            >
+              <AlignRight className="w-3.5 h-3.5" />
+            </button>
+            <div className="w-px h-5 bg-border mx-0.5" />
+            <button
+              type="button"
+              onClick={enterEdit}
+              disabled={!!lock.lockedByOther}
+              className={`p-1 rounded ${lock.lockedByOther ? 'opacity-40 cursor-not-allowed' : 'hover:bg-muted'}`}
+              title={lock.lockedByOther ? `Sedang diedit oleh ${lock.lockedByOther.userName}` : 'Edit'}
+              aria-label="Edit diagram"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={copySource}
+              className="p-1 hover:bg-muted rounded"
+              title="Salin kode"
+              aria-label="Salin kode diagram"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteNode()}
+              className="p-1 hover:bg-muted rounded text-destructive"
+              title="Hapus"
+              aria-label="Hapus diagram"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
-      {mode === 'view' && (
-        <div className="p-4">
-          <View source={source} version={version} />
-        </div>
-      )}
+        {mode === 'view' && (
+          <div className="p-4">
+            <View source={source} version={version} />
+          </div>
+        )}
 
-      {mode === 'edit' && (
-        <driver.Editor
-          source={source}
-          version={version}
-          onChange={(next) => {
-            props.updateAttributes({ source: next });
-            lock.acquire(); // re-arm 30s idle timer on every persisted change
-          }}
-          onClose={exitEdit}
-        />
-      )}
+        {mode === 'edit' && (
+          <driver.Editor
+            source={source}
+            version={version}
+            onChange={(next) => {
+              props.updateAttributes({ source: next });
+              lock.acquire(); // re-arm 30s idle timer on every persisted change
+            }}
+            onClose={exitEdit}
+          />
+        )}
 
-      {editable && mode === 'view' && (props.selected || width !== null) && (
-        <div
-          role="slider"
-          aria-label="Resize diagram"
-          aria-valuenow={width ?? 0}
-          aria-valuemin={MIN_WIDTH}
-          onPointerDown={onResizeDown}
-          onPointerMove={onResizeMove}
-          onPointerUp={onResizeUp}
-          onPointerCancel={onResizeUp}
-          className="absolute -right-1 -bottom-1 w-3 h-3 rounded-sm bg-primary border-2 border-background cursor-se-resize shadow-sm z-10"
-        />
-      )}
+        {editable && mode === 'view' && (props.selected || width !== null) && (
+          <div
+            role="slider"
+            aria-label="Resize diagram"
+            aria-valuenow={width ?? 0}
+            aria-valuemin={MIN_WIDTH}
+            onPointerDown={onResizeDown}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeUp}
+            onPointerCancel={onResizeUp}
+            className="absolute -right-1 -bottom-1 w-3 h-3 rounded-sm bg-primary border-2 border-background cursor-se-resize shadow-sm z-10"
+          />
+        )}
+      </div>
     </NodeViewWrapper>
   );
 }
