@@ -12,7 +12,7 @@ export interface DriverViewProps {
 export interface DriverEditorProps {
   source: string;
   version: number;
-  onChange: (source: string) => void;
+  onChange: (source: string, extras?: { preview?: string }) => void;
   onClose: () => void;
 }
 

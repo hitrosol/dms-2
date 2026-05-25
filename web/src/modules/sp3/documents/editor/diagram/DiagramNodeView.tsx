@@ -220,8 +220,10 @@ export function DiagramNodeView(props: NodeViewProps) {
           <driver.Editor
             source={source}
             version={version}
-            onChange={(next) => {
-              props.updateAttributes({ source: next });
+            onChange={(next, extras) => {
+              const update: { source: string; preview?: string } = { source: next };
+              if (extras?.preview !== undefined) update.preview = extras.preview;
+              props.updateAttributes(update);
               lock.acquire(); // re-arm 30s idle timer on every persisted change
             }}
             onClose={exitEdit}
