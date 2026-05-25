@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 
+	"dms-2/internal/modules/sp3/numbering"
 	"dms-2/internal/modules/sp3/workspace"
 )
 
@@ -551,6 +553,31 @@ func (s *Service) TransitionDoc(ctx context.Context, workspaceID, docID, callerU
 	}
 	if !ok {
 		return nil, ErrTransitionConflict
+	}
+
+	// Auto-numbering: on first transition to 'approved', allocate the
+	// per-(workspace, type, year) sequence and stamp the rendered number on
+	// the document. Idempotent — once document_number is set, later cycles
+	// (e.g., Revisi → Approve again) keep the same number.
+	if to == "approved" && doc.DocumentNumber == nil {
+		pattern, deptCode, err := s.repo.GetWorkspaceNumberingConfigTx(ctx, tx, doc.WorkspaceID)
+		if err != nil {
+			return nil, fmt.Errorf("numbering: %w", err)
+		}
+		now := time.Now()
+		year := now.Year()
+		counter, err := s.repo.AllocateNumberingCounterTx(ctx, tx, doc.WorkspaceID, doc.Type, year)
+		if err != nil {
+			return nil, fmt.Errorf("numbering: %w", err)
+		}
+		dept := ""
+		if deptCode != nil {
+			dept = *deptCode
+		}
+		number := numbering.Render(pattern, doc.Type, dept, year, int(now.Month()), counter)
+		if err := s.repo.SetDocumentNumberTx(ctx, tx, docID, number); err != nil {
+			return nil, fmt.Errorf("numbering: %w", err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

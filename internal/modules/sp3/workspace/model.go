@@ -14,6 +14,7 @@ type Workspace struct {
 	Slug             string          `json:"slug"`
 	Description      *string         `json:"description,omitempty"`
 	NumberingPattern string          `json:"numbering_pattern"`
+	DeptCode         *string         `json:"dept_code,omitempty"`
 	Settings         json.RawMessage `json:"settings"`
 	IsFavorite       bool            `json:"is_favorite"`
 	MemberCount      int             `json:"member_count"`
@@ -28,12 +29,14 @@ type CreateInput struct {
 	Slug             string  `json:"slug"              validate:"required,max=120,alphanumdash"`
 	Description      *string `json:"description"       validate:"omitempty,max=2000"`
 	NumberingPattern *string `json:"numbering_pattern" validate:"omitempty,max=255"`
+	DeptCode         *string `json:"dept_code"         validate:"omitempty,max=32"`
 }
 
 type UpdateInput struct {
 	Name             *string `json:"name"              validate:"omitempty,max=255"`
 	Description      *string `json:"description"       validate:"omitempty,max=2000"`
 	NumberingPattern *string `json:"numbering_pattern" validate:"omitempty,max=255"`
+	DeptCode         *string `json:"dept_code"         validate:"omitempty,max=32"`
 }
 
 type RoleAssignment struct {

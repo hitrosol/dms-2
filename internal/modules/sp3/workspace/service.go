@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+
+	"dms-2/internal/modules/sp3/numbering"
 )
 
 var (
@@ -43,6 +45,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Workspace, error
 	if err := s.validate.Struct(&in); err != nil {
 		return nil, fmt.Errorf("validate: %w", err)
 	}
+	if in.NumberingPattern != nil && *in.NumberingPattern != "" {
+		if err := numbering.ValidatePattern(*in.NumberingPattern); err != nil {
+			return nil, fmt.Errorf("validate: %w", err)
+		}
+	}
 	return s.repo.Create(ctx, in)
 }
 
@@ -53,6 +60,11 @@ func (s *Service) Get(ctx context.Context, id, userID int64) (*Workspace, error)
 func (s *Service) Update(ctx context.Context, id, userID int64, in UpdateInput) (*Workspace, error) {
 	if err := s.validate.Struct(&in); err != nil {
 		return nil, fmt.Errorf("validate: %w", err)
+	}
+	if in.NumberingPattern != nil && *in.NumberingPattern != "" {
+		if err := numbering.ValidatePattern(*in.NumberingPattern); err != nil {
+			return nil, fmt.Errorf("validate: %w", err)
+		}
 	}
 	return s.repo.Update(ctx, id, userID, in)
 }

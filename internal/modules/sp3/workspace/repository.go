@@ -30,13 +30,13 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Workspace, er
 	}
 	var ws Workspace
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO sp3_workspace (name, slug, description, numbering_pattern)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, name, slug, description, numbering_pattern, settings_json,
+		INSERT INTO sp3_workspace (name, slug, description, numbering_pattern, dept_code)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, name, slug, description, numbering_pattern, dept_code, settings_json,
 		          created_at, created_by, updated_at, updated_by`,
-		in.Name, in.Slug, in.Description, pattern,
+		in.Name, in.Slug, in.Description, pattern, in.DeptCode,
 	).Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
-		&ws.NumberingPattern, &ws.Settings,
+		&ws.NumberingPattern, &ws.DeptCode, &ws.Settings,
 		&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -55,7 +55,7 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Workspace, er
 func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, error) {
 	var ws Workspace
 	err := r.db.QueryRow(ctx, `
-		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.settings_json,
+		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.dept_code, w.settings_json,
 		       w.created_at, w.created_by, w.updated_at, w.updated_by,
 		       (f.user_id IS NOT NULL) AS is_favorite,
 		       (SELECT COUNT(*) FROM sp3_workspace_member m WHERE m.workspace_id = w.id) AS member_count
@@ -64,7 +64,7 @@ func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, err
 		         ON f.workspace_id = w.id AND f.user_id = $2
 		 WHERE w.id = $1`, id, userID,
 	).Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
-		&ws.NumberingPattern, &ws.Settings,
+		&ws.NumberingPattern, &ws.DeptCode, &ws.Settings,
 		&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
 		&ws.IsFavorite, &ws.MemberCount)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
@@ -93,6 +93,16 @@ func (r *Repository) Update(ctx context.Context, id, userID int64, in UpdateInpu
 	if in.NumberingPattern != nil {
 		sets = append(sets, fmt.Sprintf("numbering_pattern = $%d", idx))
 		args = append(args, *in.NumberingPattern)
+		idx++
+	}
+	if in.DeptCode != nil {
+		sets = append(sets, fmt.Sprintf("dept_code = $%d", idx))
+		// Empty string normalized to NULL — keeps {DEPT} rendering predictable.
+		if *in.DeptCode == "" {
+			args = append(args, nil)
+		} else {
+			args = append(args, *in.DeptCode)
+		}
 		idx++
 	}
 	if len(sets) == 0 {
@@ -125,7 +135,7 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 // flag and total member_count populated.
 func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspace, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.settings_json,
+		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.dept_code, w.settings_json,
 		       w.created_at, w.created_by, w.updated_at, w.updated_by,
 		       (f.user_id IS NOT NULL) AS is_favorite,
 		       (SELECT COUNT(*) FROM sp3_workspace_member mc WHERE mc.workspace_id = w.id) AS member_count
@@ -143,7 +153,7 @@ func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspac
 	for rows.Next() {
 		var ws Workspace
 		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
-			&ws.NumberingPattern, &ws.Settings,
+			&ws.NumberingPattern, &ws.DeptCode, &ws.Settings,
 			&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
 			&ws.IsFavorite, &ws.MemberCount); err != nil {
 			return nil, err

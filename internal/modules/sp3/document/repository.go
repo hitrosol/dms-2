@@ -565,6 +565,59 @@ func (r *Repository) UpdateStatus(ctx context.Context, tx pgx.Tx, docID int64, e
 	return tag.RowsAffected() == 1, nil
 }
 
+// GetWorkspaceNumberingConfigTx fetches the numbering pattern and dept_code
+// of the workspace inside the given transaction. Used by the Approve path of
+// TransitionDoc to render the document_number.
+func (r *Repository) GetWorkspaceNumberingConfigTx(ctx context.Context, tx pgx.Tx, workspaceID int64) (string, *string, error) {
+	var pattern string
+	var deptCode *string
+	err := tx.QueryRow(ctx,
+		`SELECT numbering_pattern, dept_code FROM sp3_workspace WHERE id = $1`,
+		workspaceID,
+	).Scan(&pattern, &deptCode)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+		return "", nil, fmt.Errorf("workspace not found: %d", workspaceID)
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("get workspace numbering config: %w", err)
+	}
+	return pattern, deptCode, nil
+}
+
+// AllocateNumberingCounterTx atomically returns the next counter value for
+// (workspace, docType, year). UPSERT semantics: row is created with counter=1
+// on first call, otherwise incremented and returned. Row lock is implicit
+// from ON CONFLICT DO UPDATE — serializing concurrent Approve calls per
+// (workspace, type, year).
+func (r *Repository) AllocateNumberingCounterTx(ctx context.Context, tx pgx.Tx, workspaceID int64, docType string, year int) (int, error) {
+	var counter int
+	err := tx.QueryRow(ctx, `
+		INSERT INTO sp3_numbering_counter (workspace_id, doc_type, year, counter)
+		VALUES ($1, $2, $3, 1)
+		ON CONFLICT (workspace_id, doc_type, year)
+		DO UPDATE SET counter = sp3_numbering_counter.counter + 1
+		RETURNING counter`,
+		workspaceID, docType, year,
+	).Scan(&counter)
+	if err != nil {
+		return 0, fmt.Errorf("allocate numbering counter: %w", err)
+	}
+	return counter, nil
+}
+
+// SetDocumentNumberTx writes the assigned document_number for a doc inside
+// the given transaction. Idempotent — overwrites whatever's there, so callers
+// should check document_number IS NULL before invoking.
+func (r *Repository) SetDocumentNumberTx(ctx context.Context, tx pgx.Tx, docID int64, number string) error {
+	_, err := tx.Exec(ctx,
+		`UPDATE sp3_document SET document_number = $1, updated_at = NOW() WHERE id = $2`,
+		number, docID)
+	if err != nil {
+		return fmt.Errorf("set document number: %w", err)
+	}
+	return nil
+}
+
 // HasApprovedSnapshot returns true if the document has at least one snapshot
 // with workflow_status='approved'. Used by the biasa-user visibility filter.
 func (r *Repository) HasApprovedSnapshot(ctx context.Context, docID int64) (bool, error) {
