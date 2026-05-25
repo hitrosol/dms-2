@@ -170,7 +170,7 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
 
   if (iframeError) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background p-8">
+      <div className="fixed inset-0 z-[10000] flex flex-col items-center justify-center bg-background p-8">
         <div className="flex items-start gap-2 text-destructive max-w-md">
           <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" />
           <div className="flex-1">
@@ -209,7 +209,7 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
       }}
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex flex-col bg-background outline-none"
+      className="fixed inset-0 z-[10000] flex flex-col bg-background outline-none"
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40 shrink-0">
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

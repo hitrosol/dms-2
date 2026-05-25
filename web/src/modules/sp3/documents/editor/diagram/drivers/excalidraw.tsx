@@ -221,7 +221,7 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
 
   if (loadError) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 p-8 text-destructive">
+      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-background/95 p-8 text-destructive">
         <AlertTriangle className="w-5 h-5 mr-2" />
         <span>Driver Excalidraw gagal dimuat: {loadError}</span>
       </div>
@@ -230,7 +230,7 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
 
   if (!ExcalidrawComponent) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 text-muted-foreground">
+      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-background/95 text-muted-foreground">
         Memuat editor Excalidraw…
       </div>
     );
@@ -248,7 +248,7 @@ function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorPr
       }}
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex flex-col bg-background outline-none"
+      className="fixed inset-0 z-[10000] flex flex-col bg-background outline-none"
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40 shrink-0">
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
