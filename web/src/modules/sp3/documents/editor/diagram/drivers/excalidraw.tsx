@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps } from '../types';
 
@@ -126,12 +126,140 @@ function ExcalidrawView({ source, version }: DriverViewProps) {
   return <div ref={containerRef} className="sp3-excalidraw-svg flex justify-center" />;
 }
 
-// Editor stub for now; Task 3 implements real one.
-function ExcalidrawEditorStub({ onClose }: DriverEditorProps) {
+interface ExcalidrawApi {
+  getSceneElements(): readonly unknown[];
+  getAppState(): Record<string, unknown>;
+}
+
+function ExcalidrawEditor({ source, version, onChange, onClose }: DriverEditorProps) {
+  void version;
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [ExcalidrawComponent, setExcalidrawComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const onChangeRef = useRef(onChange);
+  const apiRef = useRef<ExcalidrawApi | null>(null);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  // Lazy load Excalidraw component once.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const mod = await getExcalidraw();
+        if (cancelled) return;
+        setExcalidrawComponent(() => mod.Excalidraw as unknown as React.ComponentType<Record<string, unknown>>);
+      } catch (e: unknown) {
+        if (cancelled) return;
+        setLoadError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Parse initial source once at mount.
+  const initialData = useState(() => {
+    const parsed = parseSource(source);
+    if ('error' in parsed) {
+      return { elements: [], appState: { viewBackgroundColor: '#ffffff', gridSize: null } };
+    }
+    return { elements: parsed.elements, appState: parsed.appState };
+  })[0];
+
+  // Build minimal serialized scene from elements + appState.
+  function serializeScene(elements: readonly unknown[], appState: Record<string, unknown>): string {
+    const minimal = {
+      elements,
+      appState: {
+        viewBackgroundColor: typeof appState.viewBackgroundColor === 'string' ? appState.viewBackgroundColor : '#ffffff',
+        gridSize: typeof appState.gridSize === 'number' ? appState.gridSize : null,
+      },
+    };
+    return JSON.stringify(minimal);
+  }
+
+  // Debounced onChange: serialize scene to source attr (background flush during editing).
+  const debounceTimerRef = useRef<number | null>(null);
+  const handleChange = useCallback((elements: readonly unknown[], appState: Record<string, unknown>) => {
+    if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = window.setTimeout(() => {
+      onChangeRef.current(serializeScene(elements, appState));
+    }, 500);
+  }, []);
+
+  // Flush pending change synchronously via API ref + close (parity with Mermaid Esc/Selesai).
+  const flushAndClose = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const api = apiRef.current;
+    if (api) {
+      try {
+        onChangeRef.current(serializeScene(api.getSceneElements(), api.getAppState()));
+      } catch {
+        // ignore — best-effort flush; debounced background flush already covered most state
+      }
+    }
+    onClose();
+  }, [onClose]);
+
+  // Auto-focus wrapper + Esc to close.
+  useEffect(() => {
+    wrapperRef.current?.focus();
+  }, []);
+
+  if (loadError) {
+    return (
+      <div className="p-4 text-sm text-destructive flex items-start gap-2">
+        <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className="flex-1">
+          Driver Excalidraw gagal dimuat.
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer">Detail kesalahan</summary>
+            <span className="font-mono">{loadError}</span>
+          </details>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ExcalidrawComponent) {
+    return (
+      <div className="p-6 text-sm text-muted-foreground">Memuat editor Excalidraw…</div>
+    );
+  }
+
   return (
-    <div className="p-4 text-sm text-muted-foreground">
-      Editor Excalidraw belum diimplementasi (Task 3).
-      <button type="button" className="ml-2 underline" onClick={onClose}>Tutup</button>
+    <div
+      ref={wrapperRef}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          flushAndClose();
+        }
+      }}
+      className="border border-border rounded-md overflow-hidden outline-none"
+    >
+      <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40">
+        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Excalidraw diagram
+        </span>
+        <button
+          type="button"
+          onClick={flushAndClose}
+          className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90"
+        >
+          Selesai
+        </button>
+      </div>
+      <div className="h-[500px]">
+        <ExcalidrawComponent
+          initialData={initialData}
+          onChange={handleChange}
+          excalidrawAPI={(api: ExcalidrawApi) => { apiRef.current = api; }}
+        />
+      </div>
     </div>
   );
 }
@@ -146,7 +274,7 @@ const driver: DiagramDriver = {
   }),
   validate: undefined,
   View: ExcalidrawView,
-  Editor: ExcalidrawEditorStub,
+  Editor: ExcalidrawEditor,
   maxSourceBytes: 256 * 1024,
 };
 
