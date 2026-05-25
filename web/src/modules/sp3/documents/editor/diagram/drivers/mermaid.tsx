@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DiagramDriver, DriverViewProps, ValidateResult } from '../types';
+import type { DiagramDriver, DriverEditorProps, DriverViewProps, ValidateResult } from '../types';
 
 let mermaidPromise: Promise<typeof import('mermaid').default> | null = null;
 function getMermaid() {
@@ -23,6 +23,89 @@ async function validate(source: string): Promise<ValidateResult> {
     const msg = e instanceof Error ? e.message : String(e);
     return { ok: false, error: msg };
   }
+}
+
+function MermaidEditor({ source, version, onChange, onClose }: DriverEditorProps) {
+  void version;
+  const [local, setLocal] = useState(source);
+  const [error, setError] = useState<string | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const idRef = useRef<string>(`mmd-edit-${Math.random().toString(36).slice(2, 10)}`);
+
+  // Debounce 300ms: push ke parent + re-render preview.
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      onChange(local);
+      const trimmed = local.trim();
+      if (trimmed.length === 0) {
+        setError(null);
+        return;
+      }
+      try {
+        const m = await getMermaid();
+        await m.parse(trimmed);
+        const { svg } = await m.render(idRef.current, trimmed);
+        if (previewRef.current) previewRef.current.innerHTML = svg;
+        setError(null);
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [local, onChange]);
+
+  // Esc → close
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="border border-border rounded-md overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border px-3 py-2 bg-muted/40">
+        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Mermaid diagram
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90"
+        >
+          Selesai
+        </button>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
+        <div className="border-r border-border">
+          <textarea
+            value={local}
+            onChange={(e) => setLocal(e.target.value)}
+            spellCheck={false}
+            className="w-full h-72 p-3 font-mono text-xs bg-background outline-none resize-none"
+            placeholder="flowchart TD&#10;  A --> B"
+          />
+        </div>
+        <div className="p-3 min-h-72 overflow-auto bg-muted/10">
+          {error ? (
+            <div className="text-xs text-destructive whitespace-pre-wrap">
+              ⚠️ Sintaks Mermaid tidak valid{'\n'}{error}
+            </div>
+          ) : local.trim().length === 0 ? (
+            <div className="text-xs text-muted-foreground italic">
+              Tulis kode Mermaid di kiri…
+            </div>
+          ) : (
+            <div ref={previewRef} className="sp3-mermaid-svg flex justify-center" />
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function MermaidView({ source, version }: DriverViewProps) {
@@ -92,7 +175,7 @@ const driver: DiagramDriver = {
   defaultSource: 'flowchart TD\n  A[Mulai] --> B[Selesai]\n',
   validate: undefined,
   View: MermaidView,
-  Editor: () => null,
+  Editor: MermaidEditor,
 };
 
 export const validateMermaid = validate;

@@ -109,16 +109,14 @@ export function DiagramNodeView(props: NodeViewProps) {
       )}
 
       {mode === 'edit' && (
-        <div className="p-4 text-sm text-muted-foreground">
-          Editor diagram belum diimplementasi (Task 7).
-          <button
-            type="button"
-            className="ml-2 underline"
-            onClick={() => setMode('view')}
-          >
-            Tutup
-          </button>
-        </div>
+        <driver.Editor
+          source={source}
+          version={version}
+          onChange={(next) => {
+            props.updateAttributes({ source: next });
+          }}
+          onClose={() => setMode('view')}
+        />
       )}
     </NodeViewWrapper>
   );
