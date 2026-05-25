@@ -5,8 +5,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { listSnapshots, renameSnapshot, restoreSnapshot } from '@/api/sp3-document';
 import { History, MoreVertical } from 'lucide-react';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SnapshotPreview } from './SnapshotPreview';
 import { SnapshotApprovedDiff } from './SnapshotApprovedDiff';
@@ -66,7 +67,7 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
-  const [workflowOnly, setWorkflowOnly] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'milestone' | 'approved'>('all');
   const editRef = useRef<HTMLInputElement | null>(null);
 
   const list = useQuery({
@@ -77,8 +78,14 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
 
   const visibleList = useMemo(() => {
     if (!list.data) return [];
-    return workflowOnly ? list.data.filter((s) => s.kind === 'transition') : list.data;
-  }, [list.data, workflowOnly]);
+    if (filter === 'milestone') return list.data.filter((s) => s.kind === 'transition');
+    if (filter === 'approved') {
+      return list.data.filter(
+        (s) => s.kind === 'transition' && s.workflow_status === 'approved',
+      );
+    }
+    return list.data;
+  }, [list.data, filter]);
 
   useEffect(() => {
     if (!historyOpen) {
@@ -162,15 +169,39 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                 Versi otomatis tersimpan setelah 5 menit tanpa perubahan. Pilih versi di kanan untuk pratinjau, atau klik titik tiga untuk memberi nama dan memulihkan.
               </SheetDescription>
             </div>
-            <Button
-              variant={workflowOnly ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setWorkflowOnly((v) => !v)}
-              className="shrink-0"
-              title="Tampilkan hanya milestone workflow (transisi status)"
-            >
-              {workflowOnly ? 'Semua versi' : 'Hanya milestone workflow'}
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 mr-8"
+                  title="Filter versi"
+                >
+                  {filter === 'all' ? 'All' : filter === 'milestone' ? 'Milestone' : 'Approved'}
+                  <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuCheckboxItem
+                  checked={filter === 'all'}
+                  onSelect={(e) => { e.preventDefault(); setFilter('all'); }}
+                >
+                  All
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={filter === 'milestone'}
+                  onSelect={(e) => { e.preventDefault(); setFilter('milestone'); }}
+                >
+                  Milestone
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={filter === 'approved'}
+                  onSelect={(e) => { e.preventDefault(); setFilter('approved'); }}
+                >
+                  Approved
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </SheetHeader>
 
@@ -182,9 +213,11 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
             )}
             {!list.isLoading && visibleList.length === 0 && (
               <div className="text-sm text-muted-foreground text-center py-12">
-                {workflowOnly
+                {filter === 'milestone'
                   ? 'Belum ada milestone workflow. Setelah transisi status (Kirim ke Review, Setujui, dst), versi-nya akan muncul di sini.'
-                  : 'Belum ada versi. Edit dokumen, lalu tunggu hingga versi otomatis tersimpan.'}
+                  : filter === 'approved'
+                    ? 'Belum ada versi yang Approved.'
+                    : 'Belum ada versi. Edit dokumen, lalu tunggu hingga versi otomatis tersimpan.'}
               </div>
             )}
             {selected && (
