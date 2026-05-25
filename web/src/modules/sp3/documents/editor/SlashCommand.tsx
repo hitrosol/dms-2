@@ -49,16 +49,20 @@ const items: SlashItem[] = [
       return;
     }
     // Multiple drivers: pre-load metadata + show picker.
-    let entries: PickerEntry[];
-    try {
-      entries = await Promise.all(
-        kinds.map((k) => loadDriver(k).then((d) => ({
-          kind: d.kind, label: d.label, iconName: d.iconName, defaultSource: d.defaultSource,
-        })))
-      );
-    } catch (err) {
+    // Use allSettled so a single failed driver doesn't block the picker entirely.
+    const results = await Promise.allSettled(kinds.map((k) => loadDriver(k)));
+    const entries: PickerEntry[] = results
+      .filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof loadDriver>>> => r.status === 'fulfilled')
+      .map((r) => ({
+        kind: r.value.kind, label: r.value.label, iconName: r.value.iconName, defaultSource: r.value.defaultSource,
+      }));
+    results.filter((r) => r.status === 'rejected').forEach((r) => {
       // eslint-disable-next-line no-console
-      console.error('[diagram] gagal memuat driver list', err);
+      console.error('[diagram] driver gagal dimuat', (r as PromiseRejectedResult).reason);
+    });
+    if (entries.length === 0) {
+      // eslint-disable-next-line no-console
+      console.error('[diagram] tidak ada driver tersedia');
       return;
     }
 

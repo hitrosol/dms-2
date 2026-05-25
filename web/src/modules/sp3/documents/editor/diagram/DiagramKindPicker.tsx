@@ -26,14 +26,15 @@ export function DiagramKindPicker({ drivers, onPick, onClose }: Props) {
       role="menu"
       className="bg-popover text-popover-foreground border border-border rounded-md shadow-lg overflow-hidden min-w-[200px]"
     >
-      {drivers.map((d) => {
+      {drivers.map((d, idx) => {
         const Icon = ICON_MAP[d.iconName] ?? Workflow;
         return (
           <button
             key={d.kind}
             type="button"
+            autoFocus={idx === 0}
             onClick={() => onPick(d.kind, d.defaultSource)}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-muted"
+            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-muted focus:bg-muted focus:outline-none"
           >
             <Icon className="w-4 h-4 shrink-0" />
             <span>{d.label}</span>
