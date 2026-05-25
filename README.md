@@ -118,6 +118,27 @@ Framework `DiagramNode` extensible — driver baru tinggal tambah file di `drive
 
 Unlocks downstream features F13 (ack), F14 (extended audit), F15 (workflow email notif), F16 (analytics).
 
+## Auto-numbering (F11)
+
+- Each workspace has a `numbering_pattern` (default `{TYPE}/{DEPT}/{YYYY}/{NNN}`) and optional `dept_code`. Pattern + dept_code are editable on the workspace Settings → General tab; a live preview renders the next SOP-of-this-year so the operator can see the shape before saving.
+- Placeholders: `{TYPE}` (uppercased — `SOP` / `KEBIJAKAN` / `JUKNIS`), `{DEPT}`, `{YYYY}`, `{MM}`, and `{N}` / `{NN}` / `{NNN}` / `{NNNN}` (counter, padding follows the N-count). An empty `{DEPT}` collapses adjacent `/` or `-` separators so the rendered number stays clean.
+- Counter is scoped to `(workspace, doc_type, year)` and stored in `sp3_numbering_counter`. The row is upserted with `ON CONFLICT DO UPDATE counter+1 RETURNING counter` inside the same transaction as the Approve transition — row lock serializes concurrent allocations. Counter resets implicitly when the `year` part of the key changes.
+- The number is assigned on the **first** transition into `approved`. Once stamped, the value is sticky — later Revisi → Approve cycles keep the same `document_number`.
+- Pattern is validated server-side at workspace Create/Update (`numbering.ValidatePattern`) — unknown placeholders and patterns without a counter token are rejected. The settings UI also surfaces a warning when `numbering_used=true` to flag that a pattern change won't re-number existing documents.
+
+## Acknowledgement (F13)
+
+- Per-user, per-approved-snapshot "sudah dibaca" ledger in `sp3_acknowledgement(user_id, snapshot_id, ack_at)` — primary key enforces one ack per (user, version). Ack rows attach to the actual approved snapshot, so the ledger is intrinsically versioned and CASCADE-drops with the snapshot or the user.
+- REST under `/api/v1/sp3/document/{id}/ack`:
+  - `GET` — returns the caller's ack status, the X/Y counter for the latest version, the acknowledged list + timestamps, the pending list of workspace members who haven't acked, and a chronological per-version breakdown with rolled-up counts.
+  - `POST` — ack the latest approved snapshot; idempotent (re-ack returns the original `ack_at`).
+  - `DELETE` — un-ack the latest approved snapshot; idempotent.
+- Authorization is workspace membership — every role (drafter/reviewer/approver/admin_sp3/user) may ack. Returns 409 when the document has no approved version yet.
+- UI:
+  - `AckChip` — compact "N/M sudah baca" pill in the document header; hidden when there's no approved version yet, emerald-tinted with ✓ when the caller has acked the latest.
+  - `AckButton` — prominent CTA at the bottom of the user-biasa published view; turns into a confirmation banner with timestamp + Batalkan once acked.
+  - `AckPanel` — side sheet opened from the chip. Biasa users see only the acknowledged list; owners (drafter/reviewer/approver/admin_sp3) get three tabs — Sudah (with timestamps), Belum, and Per-versi (chronological with rolled-up counts, latest highlighted).
+
 ## Tests
 
 ```powershell
