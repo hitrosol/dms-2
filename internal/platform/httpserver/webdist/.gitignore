@@ -1,0 +1,7 @@
+# Webdist is the embedded React SPA build output, populated by `make web-embed`.
+# It is intentionally NOT tracked — regenerated from web/dist at build time.
+# Only the marker files (.gitignore + .gitkeep) are committed so the directory
+# exists for Go's //go:embed all:webdist directive.
+*
+!.gitignore
+!.gitkeep
