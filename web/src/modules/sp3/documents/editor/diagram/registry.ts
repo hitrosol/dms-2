@@ -5,7 +5,7 @@ type DriverLoader = () => Promise<{ default: DiagramDriver }>;
 
 const loaders: Record<DiagramKind, DriverLoader | undefined> = {
   mermaid: () => import('./drivers/mermaid'),
-  excalidraw: undefined, // Phase 2
+  excalidraw: () => import('./drivers/excalidraw'),
   drawio: undefined,     // Phase 3
 };
 
