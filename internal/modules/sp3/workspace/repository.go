@@ -58,7 +58,8 @@ func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, err
 		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.dept_code, w.settings_json,
 		       w.created_at, w.created_by, w.updated_at, w.updated_by,
 		       (f.user_id IS NOT NULL) AS is_favorite,
-		       (SELECT COUNT(*) FROM sp3_workspace_member m WHERE m.workspace_id = w.id) AS member_count
+		       (SELECT COUNT(*) FROM sp3_workspace_member m WHERE m.workspace_id = w.id) AS member_count,
+		       EXISTS(SELECT 1 FROM sp3_document d WHERE d.workspace_id = w.id AND d.document_number IS NOT NULL) AS numbering_used
 		  FROM sp3_workspace w
 		  LEFT JOIN sp3_workspace_favorite f
 		         ON f.workspace_id = w.id AND f.user_id = $2
@@ -66,7 +67,7 @@ func (r *Repository) Get(ctx context.Context, id, userID int64) (*Workspace, err
 	).Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
 		&ws.NumberingPattern, &ws.DeptCode, &ws.Settings,
 		&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
-		&ws.IsFavorite, &ws.MemberCount)
+		&ws.IsFavorite, &ws.MemberCount, &ws.NumberingUsed)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -138,7 +139,8 @@ func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspac
 		SELECT w.id, w.name, w.slug, w.description, w.numbering_pattern, w.dept_code, w.settings_json,
 		       w.created_at, w.created_by, w.updated_at, w.updated_by,
 		       (f.user_id IS NOT NULL) AS is_favorite,
-		       (SELECT COUNT(*) FROM sp3_workspace_member mc WHERE mc.workspace_id = w.id) AS member_count
+		       (SELECT COUNT(*) FROM sp3_workspace_member mc WHERE mc.workspace_id = w.id) AS member_count,
+		       EXISTS(SELECT 1 FROM sp3_document d WHERE d.workspace_id = w.id AND d.document_number IS NOT NULL) AS numbering_used
 		  FROM sp3_workspace w
 		  JOIN sp3_workspace_member m ON m.workspace_id = w.id
 		  LEFT JOIN sp3_workspace_favorite f
@@ -155,7 +157,7 @@ func (r *Repository) ListForUser(ctx context.Context, userID int64) ([]*Workspac
 		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Slug, &ws.Description,
 			&ws.NumberingPattern, &ws.DeptCode, &ws.Settings,
 			&ws.CreatedAt, &ws.CreatedBy, &ws.UpdatedAt, &ws.UpdatedBy,
-			&ws.IsFavorite, &ws.MemberCount); err != nil {
+			&ws.IsFavorite, &ws.MemberCount, &ws.NumberingUsed); err != nil {
 			return nil, err
 		}
 		out = append(out, &ws)

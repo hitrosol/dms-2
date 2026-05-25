@@ -15,7 +15,12 @@ type Workspace struct {
 	Description      *string         `json:"description,omitempty"`
 	NumberingPattern string          `json:"numbering_pattern"`
 	DeptCode         *string         `json:"dept_code,omitempty"`
-	Settings         json.RawMessage `json:"settings"`
+	// NumberingUsed is true when at least one document in this workspace has
+	// been auto-numbered (document_number IS NOT NULL). Used by the settings
+	// UI to warn that changing the pattern now will produce inconsistent
+	// numbers between old and new documents.
+	NumberingUsed bool            `json:"numbering_used"`
+	Settings      json.RawMessage `json:"settings"`
 	IsFavorite       bool            `json:"is_favorite"`
 	MemberCount      int             `json:"member_count"`
 	CreatedAt        time.Time       `json:"created_at"`
