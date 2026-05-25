@@ -22,6 +22,7 @@ import {
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorChromeCollab } from './editor/EditorChromeCollab';
 import { PublishedView } from './editor/PublishedView';
+import { AckButton, AckChip } from './ack/AckWidgets';
 import { PresencePeers } from './editor/PresencePeers';
 import { CollabStatusPill } from './editor/CollabStatusPill';
 import { SnapshotMenu } from './editor/SnapshotMenu';
@@ -222,12 +223,19 @@ export function DocumentPageCollab() {
         <Card className="p-6">
           {docQuery.data && (
             <>
-              <div className="mb-4 flex items-center gap-2">
+              <div className="mb-4 flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{TYPE_LABEL[docQuery.data.type] ?? docQuery.data.type}</Badge>
+                {docQuery.data.document_number && (
+                  <span className="font-mono text-sm text-muted-foreground select-all">
+                    {docQuery.data.document_number}
+                  </span>
+                )}
                 <h1 className="text-2xl font-semibold">{docQuery.data.title}</h1>
                 <WorkflowStatusBadge status={docQuery.data.status as DocumentStatus} />
+                <AckChip docId={documentId} showOwnerView={false} />
               </div>
               <PublishedView docId={documentId} />
+              <AckButton docId={documentId} showOwnerView={false} />
             </>
           )}
         </Card>
@@ -318,6 +326,7 @@ export function DocumentPageCollab() {
               <div className="flex items-center gap-2 flex-wrap">
                 <WorkflowStatusBadge status={docQuery.data.status as DocumentStatus} />
                 <WorkflowActions docID={docQuery.data.id} currentStatus={docQuery.data.status as DocumentStatus} />
+                <AckChip docId={documentId} showOwnerView={true} />
               </div>
             </div>
           )}
