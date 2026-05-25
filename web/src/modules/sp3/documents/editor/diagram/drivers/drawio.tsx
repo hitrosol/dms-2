@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Save, LogOut, X, Check } from 'lucide-react';
-import DOMPurify from 'dompurify';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps } from '../types';
 
 const DEFAULT_DRAWIO_XML =
@@ -23,14 +22,24 @@ function DrawioView({ preview }: DriverViewProps) {
       </div>
     );
   }
-  const sanitized = DOMPurify.sanitize(preview, {
-    USE_PROFILES: { svg: true, svgFilters: true },
-  });
+  // Drawio export returns a data URL (e.g., data:image/svg+xml;base64,...).
+  // Defense: only render if it's actually a data URL or http(s) URL.
+  const isSafeSrc = /^(data:image\/(svg\+xml|png);|https?:\/\/)/.test(preview);
+  if (!isSafeSrc) {
+    return (
+      <div className="text-sm text-destructive italic">
+        Format preview tidak dikenali. Klik Edit + Save untuk regenerate.
+      </div>
+    );
+  }
   return (
-    <div
-      className="sp3-drawio-svg flex justify-center"
-      dangerouslySetInnerHTML={{ __html: sanitized }}
-    />
+    <div className="sp3-drawio-svg flex justify-center">
+      <img
+        src={preview}
+        alt="Drawio diagram"
+        className="max-w-full h-auto"
+      />
+    </div>
   );
 }
 
