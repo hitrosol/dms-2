@@ -17,6 +17,7 @@ import (
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/image"
+	sp3pdf "dms-2/internal/modules/sp3/pdf"
 	"dms-2/internal/modules/sp3/team"
 	"dms-2/internal/modules/sp3/workspace"
 	"dms-2/internal/platform/modulekit"
@@ -78,6 +79,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 	teamHandler := team.NewHandler(m.teamSvc)
 	docHandler := document.NewHandler(m.docSvc)
 	imgHandler := image.NewHandler()
+	pdfHandler := sp3pdf.NewHandler()
 	commentRepo := comment.NewRepository(m.deps.DB)
 	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc)
 	commentHandler := comment.NewHandler(commentSvc)
@@ -111,6 +113,11 @@ func (m *Module) MountRoutes(r chi.Router) {
 		//   POST /sp3/image
 		//   GET  /sp3/image/{filename}
 		imgHandler.Mount(r)
+
+		// Inline PDF embed upload + serve:
+		//   POST /sp3/pdf
+		//   GET  /sp3/pdf/{filename}
+		pdfHandler.Mount(r)
 	})
 }
 
