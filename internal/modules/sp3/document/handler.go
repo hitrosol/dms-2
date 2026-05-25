@@ -37,6 +37,9 @@ func (h *Handler) MountDocumentRoutes(r chi.Router) {
 	r.Patch("/snapshot/{sid}", h.updateSnapshotLabel)
 	r.Post("/restore/{sid}", h.restoreSnapshot)
 
+	r.Post("/transition", h.transition)
+	r.Get("/transitions", h.listTransitions)
+
 	r.Get("/published", h.getPublished)
 	r.Get("/published/history", h.listPublished)
 	r.Get("/published/{sid}", h.getPublishedByID)
@@ -76,7 +79,7 @@ func (h *Handler) listForWorkspace(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, r, apierror.Unauthenticated())
 		return
 	}
-	out, err := h.svc.ListForWorkspace(r.Context(), wid, uid)
+	out, err := h.svc.ListForWorkspaceByViewer(r.Context(), wid, uid)
 	if err != nil {
 		mapErr(w, r, err)
 		return
@@ -170,11 +173,23 @@ func (h *Handler) del(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) load(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	id, err := idParam(r, "id")
 	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
-	uid, ok := auth.UserIDFromContext(r.Context())
+	uid, ok := auth.UserIDFromContext(ctx)
 	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
-	out, err := h.svc.GetForLoad(r.Context(), id, uid)
+
+	// Biasa user has no live editor access — route them to /published instead.
+	doc, err := h.svc.Get(ctx, id, uid)
+	if err != nil { mapErr(w, r, err); return }
+	kind, err := h.svc.EffectiveViewerKind(ctx, doc.WorkspaceID, uid)
+	if err != nil { mapErr(w, r, err); return }
+	if kind == "biasa" {
+		apierror.Write(w, r, apierror.Forbidden("biasa user must use /published endpoint"))
+		return
+	}
+
+	out, err := h.svc.GetForLoad(ctx, id, uid)
 	if err != nil { mapErr(w, r, err); return }
 	writeOK(w, http.StatusOK, out)
 }
@@ -279,4 +294,74 @@ func (h *Handler) getPublishedByID(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.GetPublishedByID(r.Context(), sid, uid)
 	if err != nil { mapErr(w, r, err); return }
 	writeOK(w, http.StatusOK, out)
+}
+
+type transitionInput struct {
+	To   string `json:"to"`
+	Note string `json:"note"`
+}
+
+func (h *Handler) transition(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	did, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid document id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(ctx)
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+
+	var in transitionInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid body"))
+		return
+	}
+
+	// Derive workspace ID from the document — read-access enforced.
+	doc, err := h.svc.Get(ctx, did, uid)
+	if err != nil {
+		mapErr(w, r, err)
+		return
+	}
+
+	res, err := h.svc.TransitionDoc(ctx, doc.WorkspaceID, did, uid, in.To, in.Note)
+	switch {
+	case errors.Is(err, ErrTransitionConflict):
+		apierror.Write(w, r, apierror.Conflict("status berubah, mohon refresh"))
+		return
+	case err != nil:
+		mapErr(w, r, err)
+		return
+	}
+	writeOK(w, http.StatusOK, res)
+}
+
+func (h *Handler) listTransitions(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	did, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid document id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(ctx)
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+
+	doc, err := h.svc.Get(ctx, did, uid)
+	if err != nil {
+		mapErr(w, r, err)
+		return
+	}
+
+	av, err := h.svc.AvailableTransitions(ctx, doc.WorkspaceID, did, uid)
+	if err != nil {
+		mapErr(w, r, err)
+		return
+	}
+	writeOK(w, http.StatusOK, av)
 }
