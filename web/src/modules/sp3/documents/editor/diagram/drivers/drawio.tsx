@@ -46,6 +46,7 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
   const [iframeError, setIframeError] = useState<string | null>(null);
   const [iframeReady, setIframeReady] = useState(false);
   const [savedIndicator, setSavedIndicator] = useState(false);
+  const [iframeKey, setIframeKey] = useState(0);
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
@@ -61,6 +62,7 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
   // postMessage handler.
   useEffect(() => {
     function onMessage(e: MessageEvent) {
+      if (e.origin !== 'https://embed.diagrams.net') return;
       if (e.source !== iframeRef.current?.contentWindow) return;
       let msg: DrawioMessage | null = null;
       try {
@@ -83,6 +85,11 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
         // Response to our explicit 'export' request — contains XML and SVG.
         const xml = msg.xml ?? '';
         const svg = msg.data ?? '';
+        if (!xml && !svg) {
+          // eslint-disable-next-line no-console
+          console.warn('[drawio] export response missing both xml and svg, skipping persist');
+          return;
+        }
         if (xml) xmlRef.current = xml;
         if (svg) previewRef.current = svg;
         onChangeRef.current(xml || source, { preview: svg });
@@ -127,6 +134,15 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
     }
     pendingExitAfterExportRef.current = true;
     requestExport();
+    // Watchdog: if export response never arrives in 10s, exit anyway so user isn't stuck.
+    window.setTimeout(() => {
+      if (pendingExitAfterExportRef.current) {
+        pendingExitAfterExportRef.current = false;
+        // eslint-disable-next-line no-console
+        console.warn('[drawio] export response timeout, exiting anyway');
+        onClose();
+      }
+    }, 10_000);
   }, [iframeReady, onClose, requestExport, source]);
 
   const handleClose = useCallback(() => {
@@ -140,7 +156,7 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
   const handleRetry = useCallback(() => {
     setIframeError(null);
     setIframeReady(false);
-    iframeRef.current?.contentWindow?.location.replace(EMBED_URL);
+    setIframeKey((k) => k + 1);  // forces React to remount the <iframe>
   }, []);
 
   if (iframeError) {
@@ -235,6 +251,7 @@ function DrawioEditor({ source, version, onChange, onClose }: DriverEditorProps)
           </div>
         )}
         <iframe
+          key={iframeKey}
           ref={iframeRef}
           src={EMBED_URL}
           title="Drawio editor"
