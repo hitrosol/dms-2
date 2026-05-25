@@ -16,9 +16,9 @@ export function useTransitionMutation(docID: number) {
     mutationFn: (vars: { to: DocumentStatus; note: string }) =>
       postTransition(docID, vars.to, vars.note),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['sp3-doc', docID] });
+      qc.invalidateQueries({ queryKey: ['sp3-document', docID] });
       qc.invalidateQueries({ queryKey: ['sp3-doc-transitions', docID] });
-      qc.invalidateQueries({ queryKey: ['sp3-workspace-docs'] });
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'sp3-documents' });
     },
   });
 }

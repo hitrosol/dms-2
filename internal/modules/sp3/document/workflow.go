@@ -2,10 +2,10 @@ package document
 
 // Transition describes a legal state-machine edge. Plain data — no behavior.
 type Transition struct {
-	From         string
-	To           string
-	RequiredRole string // Caller must have this role OR admin_sp3.
-	Label        string // UI button label.
+	From         string `json:"from"`
+	To           string `json:"to"`
+	RequiredRole string `json:"required_role"` // Caller must have this role OR admin_sp3.
+	Label        string `json:"label"`         // UI button label.
 }
 
 // ValidTransitions maps a current status to the set of legal outgoing transitions.
