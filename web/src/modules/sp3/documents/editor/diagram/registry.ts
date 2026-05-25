@@ -6,7 +6,7 @@ type DriverLoader = () => Promise<{ default: DiagramDriver }>;
 const loaders: Record<DiagramKind, DriverLoader | undefined> = {
   mermaid: () => import('./drivers/mermaid'),
   excalidraw: () => import('./drivers/excalidraw'),
-  drawio: undefined,     // Phase 3
+  drawio: () => import('./drivers/drawio'),
 };
 
 const cache = new Map<DiagramKind, DiagramDriver>();
