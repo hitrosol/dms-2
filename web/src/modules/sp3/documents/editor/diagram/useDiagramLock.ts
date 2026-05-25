@@ -58,6 +58,8 @@ export function useDiagramLock(
     clearIdleTimer();
     const awareness = provider?.awareness;
     if (awareness) awareness.setLocalStateField(FIELD, null);
+    // Reset broadcast timestamp so the next acquire() fires immediately,
+    // not throttled by the 5s window from this just-ended session.
     lastBroadcastRef.current = 0;
   }
 

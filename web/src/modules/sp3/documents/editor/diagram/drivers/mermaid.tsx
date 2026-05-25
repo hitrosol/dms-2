@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps, ValidateResult } from '../types';
 import { clampSource, DIAGRAM_MAX_SOURCE_BYTES } from '../DiagramNode';
 
@@ -109,8 +110,9 @@ function MermaidEditor({ source, version, onChange, onClose }: DriverEditorProps
         </div>
         <div className="p-3 min-h-72 overflow-auto bg-muted/10">
           {error ? (
-            <div className="text-xs text-destructive whitespace-pre-wrap">
-              ⚠️ Sintaks Mermaid tidak valid{'\n'}{error}
+            <div className="text-xs text-destructive flex items-start gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <div className="whitespace-pre-wrap flex-1">Sintaks Mermaid tidak valid{'\n'}{error}</div>
             </div>
           ) : local.trim().length === 0 ? (
             <div className="text-xs text-muted-foreground italic">
@@ -165,12 +167,15 @@ function MermaidView({ source, version }: DriverViewProps) {
 
   if (error) {
     return (
-      <div className="text-sm text-destructive">
-        ⚠️ Diagram tidak valid — klik Edit untuk perbaiki.
-        <details className="mt-1 text-xs">
-          <summary className="cursor-pointer">Detail kesalahan</summary>
-          <span className="font-mono">{error}</span>
-        </details>
+      <div className="text-sm text-destructive flex items-start gap-2">
+        <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className="flex-1">
+          Diagram tidak valid — klik Edit untuk perbaiki.
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer">Detail kesalahan</summary>
+            <span className="font-mono">{error}</span>
+          </details>
+        </div>
       </div>
     );
   }
