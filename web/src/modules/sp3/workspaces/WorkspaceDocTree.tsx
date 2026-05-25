@@ -6,6 +6,8 @@ import { fetchDocumentsInWorkspace } from '@/api/sp3-document';
 import { useAuth } from '@/app/auth/AuthContext';
 import { useResolvedRoles, canWrite } from '@/modules/sp3/documents/hooks/useResolvedRoles';
 import { CreateDocumentDialog } from '@/modules/sp3/documents/CreateDocumentDialog';
+import { WorkflowStatusBadge } from '@/modules/sp3/documents/workflow/WorkflowStatusBadge';
+import type { DocumentStatus } from '@/modules/sp3/documents/workflow/types';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -64,7 +66,8 @@ export function WorkspaceDocTree({ workspaceId }: Props) {
             title={d.title}
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{d.title}</span>
+            <span className="truncate flex-1">{d.title}</span>
+            <WorkflowStatusBadge status={d.status as DocumentStatus} size="sm" />
           </Link>
         ))
       )}

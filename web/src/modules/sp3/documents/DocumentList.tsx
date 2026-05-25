@@ -8,6 +8,8 @@ import { Button } from '@/ui/button';
 import { Skeleton } from '@/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { CreateDocumentDialog } from './CreateDocumentDialog';
+import { WorkflowStatusBadge } from './workflow/WorkflowStatusBadge';
+import type { DocumentStatus } from './workflow/types';
 
 interface Props {
   workspaceId: number;
@@ -90,7 +92,10 @@ export function DocumentList({ workspaceId, canCreate }: Props) {
                 {d.document_number ?? 'Draft'}
               </span>
             </div>
-            <h3 className="font-medium text-foreground line-clamp-2 mb-2">{d.title}</h3>
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <h3 className="font-medium text-foreground line-clamp-2 flex-1">{d.title}</h3>
+              <WorkflowStatusBadge status={d.status as DocumentStatus} size="sm" />
+            </div>
             <p className="text-xs text-muted-foreground">Diperbarui {timeAgo(d.updated_at)}</p>
           </Card>
         </Link>
