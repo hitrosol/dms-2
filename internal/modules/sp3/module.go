@@ -14,6 +14,7 @@ import (
 	"dms-2/internal/modules/core/auth"
 	"dms-2/internal/modules/core/session"
 	"dms-2/internal/modules/core/user"
+	"dms-2/internal/modules/sp3/ack"
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/image"
@@ -84,6 +85,10 @@ func (m *Module) MountRoutes(r chi.Router) {
 	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc)
 	commentHandler := comment.NewHandler(commentSvc)
 
+	ackRepo := ack.NewRepository(m.deps.DB)
+	ackSvc := ack.NewService(ackRepo, m.docRepo, m.wsSvc)
+	ackHandler := ack.NewHandler(ackSvc)
+
 	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),
 	// so this handler is invoked with `r` already scoped under /sp3.
 	r.Group(func(r chi.Router) {
@@ -102,6 +107,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 		r.Route("/document/{id}", func(rr chi.Router) {
 			docHandler.MountDocumentRoutes(rr)
 			commentHandler.MountDocumentScoped(rr)
+			ackHandler.MountDocumentScoped(rr)
 		})
 
 		// Comment mutation routes (PATCH, DELETE):
