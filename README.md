@@ -94,6 +94,19 @@ Both are wired through `docker-compose.yml` — set them in your shell or
   with multiple tabs only consumes one slot. See
   `internal/modules/sp3/document/repository.go:ClaimEditorSlot`.
 
+## Diagram embed (Mermaid)
+
+SP3 documents support embedded Mermaid diagrams as a first-class TipTap node.
+
+- Slash command `/diagram` → insert Mermaid diagram.
+- Sumber Mermaid disimpan sebagai TipTap node attribute (sync via Y.js).
+- Edit inline (side-by-side textarea + preview live, debounce 300ms). Esc atau "Selesai" untuk tutup.
+- Single-editor lock per node via awareness — user lain lihat banner kuning dan tombol Edit disabled.
+- Limit source: 64KB per diagram.
+- Mermaid bundle (~600KB) di-lazy-load, tidak masuk initial bundle SP3.
+
+Driver lain (Excalidraw, Drawio) menyusul di Phase 2/3 — framework `DiagramNode` sudah extensible.
+
 ## Tests
 
 ```powershell
