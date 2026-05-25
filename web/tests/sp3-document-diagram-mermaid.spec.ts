@@ -27,12 +27,11 @@ test('insert mermaid diagram via slash, edit, persist across reload', async ({ p
   await page.waitForTimeout(200);
 
   // Trigger slash command on the now-empty line.
-  await editor.pressSequentially('/diagram', { delay: 10 });
+  await editor.pressSequentially('/mermaid', { delay: 10 });
 
-  // Slash menu (tippy popup portaled to body) shows the "Diagram" item.
-  // In Phase 1 there is no kind picker — clicking inserts a Mermaid node directly
-  // using the driver's defaultSource.
-  await page.getByRole('button', { name: 'Diagram' }).first().click();
+  // Slash menu (tippy popup portaled to body) shows the "Mermaid" item directly
+  // (flat menu — no kind picker step).
+  await page.getByRole('button', { name: 'Mermaid' }).first().click();
 
   // Diagram node appears with data-kind=mermaid; SVG renders from default source.
   // After wipe, there should be exactly one mermaid node — but use .last() to

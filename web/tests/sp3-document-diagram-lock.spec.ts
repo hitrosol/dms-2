@@ -46,8 +46,8 @@ test('diagram lock: peer sees banner + Edit disabled when other user is editing'
   await pageA.keyboard.press('Delete');
   await pageA.waitForTimeout(200);
 
-  await editorA.pressSequentially('/diagram', { delay: 10 });
-  await pageA.getByRole('button', { name: 'Diagram' }).first().click();
+  await editorA.pressSequentially('/mermaid', { delay: 10 });
+  await pageA.getByRole('button', { name: 'Mermaid' }).first().click();
 
   const diagramA = pageA.locator('[data-kind="mermaid"]').last();
   await expect(diagramA).toBeVisible({ timeout: 10_000 });

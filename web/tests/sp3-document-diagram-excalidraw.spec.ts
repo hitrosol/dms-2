@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { E2E_ADMIN, fetchE2EDocumentId, fetchE2EWorkspaceId, loginAs } from './helpers/auth';
 
-test('insert excalidraw diagram via slash + KindPicker, persist across reload', async ({ page }) => {
+test('insert excalidraw diagram via slash, persist across reload', async ({ page }) => {
   await loginAs(page, E2E_ADMIN);
   const wsId = await fetchE2EWorkspaceId(page);
   const docId = await fetchE2EDocumentId(page, wsId);
@@ -17,14 +17,9 @@ test('insert excalidraw diagram via slash + KindPicker, persist across reload', 
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
 
-  // Trigger slash command.
-  await editor.pressSequentially('/diagram', { delay: 10 });
-  await page.getByRole('button', { name: 'Diagram' }).first().click();
-
-  // KindPicker appears with Excalidraw entry.
-  const excalidrawBtn = page.getByRole('button', { name: 'Excalidraw' });
-  await expect(excalidrawBtn).toBeVisible({ timeout: 5_000 });
-  await excalidrawBtn.click();
+  // Trigger slash command — flat menu, click Excalidraw item directly.
+  await editor.pressSequentially('/excalidraw', { delay: 10 });
+  await page.getByRole('button', { name: 'Excalidraw' }).first().click();
 
   // Excalidraw diagram node inserted; initially shows empty placeholder.
   const diagramNode = page.locator('[data-kind="excalidraw"]').last();
