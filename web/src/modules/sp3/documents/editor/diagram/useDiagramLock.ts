@@ -11,7 +11,6 @@ export interface PeerLock {
 
 export interface DiagramLockState {
   lockedByOther: PeerLock | null;
-  myLockActive: boolean;
   acquire: () => void;
   release: () => void;
 }
@@ -21,8 +20,8 @@ export function useDiagramLock(
   diagramId: string | null,
 ): DiagramLockState {
   const [lockedByOther, setLockedByOther] = useState<PeerLock | null>(null);
-  const [myLockActive, setMyLockActive] = useState(false);
   const idleTimerRef = useRef<number | null>(null);
+  const lastBroadcastRef = useRef(0);
 
   useEffect(() => {
     if (!provider || !diagramId) return;
@@ -59,15 +58,21 @@ export function useDiagramLock(
     clearIdleTimer();
     const awareness = provider?.awareness;
     if (awareness) awareness.setLocalStateField(FIELD, null);
-    setMyLockActive(false);
+    lastBroadcastRef.current = 0;
   }
 
   function acquire() {
     if (!provider || !diagramId) return;
     const awareness = provider.awareness;
     if (!awareness) return;
-    awareness.setLocalStateField(FIELD, diagramId);
-    setMyLockActive(true);
+    // Throttle awareness broadcasts to once per 5s. Idle timer keeps re-arming
+    // locally, but only re-broadcast when we haven't recently — keeps peers
+    // updated without flooding the channel during rapid-typing edits.
+    const now = Date.now();
+    if (now - lastBroadcastRef.current > 5000) {
+      awareness.setLocalStateField(FIELD, diagramId);
+      lastBroadcastRef.current = now;
+    }
     clearIdleTimer();
     idleTimerRef.current = window.setTimeout(() => release(), 30_000);
   }
@@ -77,5 +82,5 @@ export function useDiagramLock(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, diagramId]);
 
-  return { lockedByOther, myLockActive, acquire, release };
+  return { lockedByOther, acquire, release };
 }

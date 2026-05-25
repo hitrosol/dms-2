@@ -10,3 +10,9 @@ export const CollabBridge = Extension.create<{ provider: HocuspocusProvider | nu
     return { provider: this.options.provider };
   },
 });
+
+declare module '@tiptap/core' {
+  interface Storage {
+    collabBridge?: { provider: HocuspocusProvider | null };
+  }
+}

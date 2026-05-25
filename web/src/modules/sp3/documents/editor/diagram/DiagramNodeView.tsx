@@ -5,7 +5,6 @@ import { loadDriver } from './registry';
 import type { DiagramDriver, DiagramKind } from './types';
 import { useDiagramLock } from './useDiagramLock';
 import { DiagramLockBanner } from './DiagramLockBanner';
-import type { HocuspocusProvider } from '@hocuspocus/provider';
 
 type Mode = 'view' | 'edit';
 
@@ -36,8 +35,7 @@ export function DiagramNodeView(props: NodeViewProps) {
 
   const editable = editor.isEditable;
 
-  const provider =
-    (editor.storage.collabBridge?.provider as HocuspocusProvider | null | undefined) ?? null;
+  const provider = editor.storage.collabBridge?.provider ?? null;
   const lock = useDiagramLock(provider, node.attrs.diagramId as string | null);
 
   function enterEdit() {
@@ -82,7 +80,7 @@ export function DiagramNodeView(props: NodeViewProps) {
       data-diagram-id={node.attrs.diagramId}
       data-kind={kind}
     >
-      {lock.lockedByOther && mode === 'view' && (
+      {lock.lockedByOther && (
         <DiagramLockBanner
           userName={lock.lockedByOther.userName}
           userColor={lock.lockedByOther.userColor}
