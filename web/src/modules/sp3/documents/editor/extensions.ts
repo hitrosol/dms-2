@@ -11,6 +11,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import Placeholder from '@tiptap/extension-placeholder';
 import { SlashCommand } from './SlashCommand';
 import { CommentMark } from '../comments/CommentMark';
+import { DiagramNode } from './diagram/DiagramNode';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import type { Doc as YDoc } from 'yjs';
@@ -43,6 +44,7 @@ export const editorExtensions = [
     },
   }),
   SlashCommand,
+  DiagramNode,
   CommentMark,
   DiffNew,
 ];
@@ -85,6 +87,7 @@ export function collabExtensions(opts: {
       },
     }),
     SlashCommand,
+    DiagramNode,
     CommentMark,
     DiffNew,
     Collaboration.configure({ document: opts.doc }),
