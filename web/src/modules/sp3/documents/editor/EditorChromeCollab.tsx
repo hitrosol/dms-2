@@ -170,7 +170,10 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       {topSlot}
-      {editor && editable && <BubbleToolbar editor={editor} onAddComment={onAddComment} />}
+      {/* Mounted unconditionally so a TipTap/tippy unmount race on lock-flip
+          (status → approved/archived) cannot trigger a removeChild crash.
+          BubbleMenu.shouldShow already honors editor.isEditable. */}
+      {editor && <BubbleToolbar editor={editor} onAddComment={onAddComment} />}
       <div
         onDrop={editable ? handleDrop : undefined}
         onDragOver={editable ? handleDragOver : undefined}

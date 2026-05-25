@@ -34,10 +34,9 @@ test.describe('SP3 workflow state machine', () => {
     return { ctx, page };
   }
 
-  // Click a transition trigger button, confirm the dialog, then verify the new
-  // status by reloading. The post-mutation in-place update can race with the
-  // editor remount (tippy/TipTap cleanup) — a reload is the user-equivalent
-  // way to confirm the new status without depending on the editor lifecycle.
+  // Click a transition trigger button, confirm the dialog, then wait for the
+  // header badge to flip in-place. Dialog confirm button shares the trigger
+  // label (TransitionDialog re-uses transition.label).
   async function performTransition(
     page: Page,
     triggerName: RegExp,
@@ -46,19 +45,10 @@ test.describe('SP3 workflow state machine', () => {
     await page.getByRole('button', { name: triggerName }).first().click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
-    await Promise.all([
-      page.waitForResponse(
-        (r) =>
-          r.url().includes(`/api/v1/sp3/document/${docId}/transition`) &&
-          r.request().method() === 'POST' &&
-          r.status() === 200,
-        { timeout: 10_000 },
-      ),
-      dialog.getByRole('button', { name: triggerName }).click(),
-    ]);
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await dialog.getByRole('button', { name: triggerName }).click();
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
     await expect(page.getByText(expectedStatusLabel, { exact: true }).first()).toBeVisible({
-      timeout: 15_000,
+      timeout: 10_000,
     });
   }
 

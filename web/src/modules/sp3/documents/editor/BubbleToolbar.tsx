@@ -45,6 +45,7 @@ export function BubbleToolbar({ editor, onAddComment }: Props) {
         editor={editor}
         tippyOptions={{ duration: 100 }}
         shouldShow={({ editor, from, to }) => {
+          if (!editor.isEditable) return false;
           if (from === to) return false;
           if (editor.isActive('table')) return false;
           if (editor.isActive('image')) return false;
@@ -107,7 +108,7 @@ export function BubbleToolbar({ editor, onAddComment }: Props) {
         editor={editor}
         pluginKey="tableBubble"
         tippyOptions={{ duration: 100, placement: 'top' }}
-        shouldShow={({ editor }) => editor.isActive('table')}
+        shouldShow={({ editor }) => editor.isEditable && editor.isActive('table')}
         className="bg-popover border border-border rounded-md shadow-md flex items-center gap-0.5 p-1"
       >
         <button onClick={() => editor.chain().focus().addRowBefore().run()}

@@ -151,7 +151,7 @@ export function EditorChrome({
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       {topSlot}
-      {editor && editable && <BubbleToolbar editor={editor} />}
+      {editor && <BubbleToolbar editor={editor} />}
       <div
         onDrop={handleDrop}
         onDragOver={handleDragOver}
