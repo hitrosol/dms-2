@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps, ValidateResult } from '../types';
-import { clampSource, DIAGRAM_MAX_SOURCE_BYTES } from '../DiagramNode';
+import { clampSource, getMaxBytesForKind } from '../DiagramNode';
 
 let mermaidPromise: Promise<typeof import('mermaid').default> | null = null;
 function getMermaid() {
@@ -102,7 +102,7 @@ function MermaidEditor({ source, version, onChange, onClose }: DriverEditorProps
         <div className="border-r border-border">
           <textarea
             value={local}
-            onChange={(e) => setLocal(clampSource(e.target.value, DIAGRAM_MAX_SOURCE_BYTES))}
+            onChange={(e) => setLocal(clampSource(e.target.value, getMaxBytesForKind('mermaid')))}
             spellCheck={false}
             className="w-full h-72 p-3 font-mono text-xs bg-background outline-none resize-none"
             placeholder="flowchart TD&#10;  A --> B"

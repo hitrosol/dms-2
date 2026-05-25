@@ -6,6 +6,16 @@ import type { DiagramKind } from './types';
 
 export const DIAGRAM_MAX_SOURCE_BYTES = 64 * 1024;
 
+const KIND_MAX_BYTES: Record<DiagramKind, number> = {
+  mermaid: 64 * 1024,
+  excalidraw: 256 * 1024,
+  drawio: 64 * 1024,
+};
+
+export function getMaxBytesForKind(kind: DiagramKind): number {
+  return KIND_MAX_BYTES[kind] ?? DIAGRAM_MAX_SOURCE_BYTES;
+}
+
 function genId(): string {
   // RFC4122 v4-ish; cukup random untuk identitas node lokal.
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -61,8 +71,10 @@ export const DiagramNode = Node.create({
       },
       source: {
         default: '',
-        parseHTML: (el) =>
-          clampSource((el as HTMLElement).getAttribute('data-source') ?? '', DIAGRAM_MAX_SOURCE_BYTES),
+        parseHTML: (el) => {
+          const kind = ((el as HTMLElement).getAttribute('data-kind') ?? 'mermaid') as DiagramKind;
+          return clampSource((el as HTMLElement).getAttribute('data-source') ?? '', getMaxBytesForKind(kind));
+        },
         renderHTML: (attrs) => ({ 'data-source': String(attrs.source ?? '') }),
       },
       version: {
@@ -114,7 +126,7 @@ export const DiagramNode = Node.create({
           const full: DiagramAttrs = {
             diagramId: attrs.diagramId ?? genId(),
             kind: attrs.kind ?? 'mermaid',
-            source: clampSource(attrs.source ?? '', DIAGRAM_MAX_SOURCE_BYTES),
+            source: clampSource(attrs.source ?? '', getMaxBytesForKind(attrs.kind ?? 'mermaid')),
             version: attrs.version ?? 1,
             width: attrs.width ?? null,
             align: attrs.align ?? 'left',
@@ -135,7 +147,8 @@ export const DiagramNode = Node.create({
           newState.doc.descendants((node, pos) => {
             if (node.type.name !== 'diagram') return true;
             const src = String(node.attrs.source ?? '');
-            const clamped = clampSource(src, DIAGRAM_MAX_SOURCE_BYTES);
+            const kind = (node.attrs.kind as DiagramKind) ?? 'mermaid';
+            const clamped = clampSource(src, getMaxBytesForKind(kind));
             if (clamped !== src) {
               tr.setNodeMarkup(pos, undefined, { ...node.attrs, source: clamped });
               changed = true;
