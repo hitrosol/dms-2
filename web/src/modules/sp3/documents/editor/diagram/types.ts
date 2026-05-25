@@ -6,6 +6,7 @@ export type DiagramKind = 'mermaid' | 'excalidraw' | 'drawio';
 export interface DriverViewProps {
   source: string;
   version: number;
+  preview: string;  // SVG snapshot for drivers that pre-render (drawio). Empty for Mermaid/Excalidraw.
 }
 
 export interface DriverEditorProps {

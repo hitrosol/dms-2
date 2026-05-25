@@ -9,7 +9,7 @@ export const DIAGRAM_MAX_SOURCE_BYTES = 64 * 1024;
 const KIND_MAX_BYTES: Record<DiagramKind, number> = {
   mermaid: 64 * 1024,
   excalidraw: 256 * 1024,
-  drawio: 64 * 1024,
+  drawio: 512 * 1024,
 };
 
 export function getMaxBytesForKind(kind: DiagramKind): number {
@@ -40,6 +40,7 @@ export interface DiagramAttrs {
   version: number;
   width: number | null;
   align: 'left' | 'center' | 'right';
+  preview: string;
 }
 
 declare module '@tiptap/core' {
@@ -103,6 +104,11 @@ export const DiagramNode = Node.create({
         },
         renderHTML: (attrs) => (attrs.align ? { 'data-align': attrs.align } : {}),
       },
+      preview: {
+        default: '',
+        parseHTML: (el) => (el as HTMLElement).getAttribute('data-preview') ?? '',
+        renderHTML: (attrs) => (attrs.preview ? { 'data-preview': String(attrs.preview) } : {}),
+      },
     };
   },
 
@@ -130,6 +136,7 @@ export const DiagramNode = Node.create({
             version: attrs.version ?? 1,
             width: attrs.width ?? null,
             align: attrs.align ?? 'left',
+            preview: attrs.preview ?? '',
           };
           return chain().insertContent({ type: this.name, attrs: full }).run();
         },
