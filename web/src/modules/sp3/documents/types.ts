@@ -38,9 +38,11 @@ export interface SnapshotContributor {
 export interface SnapshotSummary {
   id: number;
   taken_by: number;
+  taken_by_username: string;
   taken_at: string;
   kind: "manual" | "transition" | "auto";
   label?: string;
+  transition_note?: string;
   workflow_status: string;
   contributors: SnapshotContributor[];
 }

@@ -10,6 +10,8 @@ import {
 import { cn } from '@/lib/utils';
 import { SnapshotPreview } from './SnapshotPreview';
 import type { SnapshotSummary } from '../types';
+import { WorkflowStatusBadge } from '../workflow/WorkflowStatusBadge';
+import type { DocumentStatus } from '../workflow/types';
 
 interface Props {
   docId: number;
@@ -62,6 +64,7 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [workflowOnly, setWorkflowOnly] = useState(false);
   const editRef = useRef<HTMLInputElement | null>(null);
 
   const list = useQuery({
@@ -70,16 +73,24 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
     enabled: historyOpen,
   });
 
+  const visibleList = useMemo(() => {
+    if (!list.data) return [];
+    return workflowOnly ? list.data.filter((s) => s.kind === 'transition') : list.data;
+  }, [list.data, workflowOnly]);
+
   useEffect(() => {
     if (!historyOpen) {
       setSelectedId(null);
       setEditingId(null);
       return;
     }
-    if (selectedId == null && list.data && list.data.length > 0) {
-      setSelectedId(list.data[0].id);
+    // Auto-select first row in the visible list; also re-pick when the user
+    // toggles the workflow filter and the previously selected row is hidden.
+    if (visibleList.length === 0) return;
+    if (selectedId == null || !visibleList.some((s) => s.id === selectedId)) {
+      setSelectedId(visibleList[0].id);
     }
-  }, [historyOpen, list.data, selectedId]);
+  }, [historyOpen, visibleList, selectedId]);
 
   // Focus + select all when entering edit mode.
   useEffect(() => {
@@ -142,10 +153,23 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-none p-0 flex flex-col">
         <SheetHeader className="px-6 py-4 border-b">
-          <SheetTitle className="leading-tight">Riwayat Versi</SheetTitle>
-          <SheetDescription className="leading-tight">
-            Versi otomatis tersimpan setelah 5 menit tanpa perubahan. Pilih versi di kanan untuk pratinjau, atau klik titik tiga untuk memberi nama dan memulihkan.
-          </SheetDescription>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <SheetTitle className="leading-tight">Riwayat Versi</SheetTitle>
+              <SheetDescription className="leading-tight">
+                Versi otomatis tersimpan setelah 5 menit tanpa perubahan. Pilih versi di kanan untuk pratinjau, atau klik titik tiga untuk memberi nama dan memulihkan.
+              </SheetDescription>
+            </div>
+            <Button
+              variant={workflowOnly ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setWorkflowOnly((v) => !v)}
+              className="shrink-0"
+              title="Tampilkan hanya milestone workflow (transisi status)"
+            >
+              {workflowOnly ? 'Semua versi' : 'Hanya milestone workflow'}
+            </Button>
+          </div>
         </SheetHeader>
 
         <div className="flex-1 flex min-h-0">
@@ -154,25 +178,40 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
             {list.isLoading && (
               <div className="text-sm text-muted-foreground">Memuat daftar versi…</div>
             )}
-            {!list.isLoading && (!list.data || list.data.length === 0) && (
+            {!list.isLoading && visibleList.length === 0 && (
               <div className="text-sm text-muted-foreground text-center py-12">
-                Belum ada versi. Edit dokumen, lalu tunggu hingga versi otomatis tersimpan.
+                {workflowOnly
+                  ? 'Belum ada milestone workflow. Setelah transisi status (Kirim ke Review, Setujui, dst), versi-nya akan muncul di sini.'
+                  : 'Belum ada versi. Edit dokumen, lalu tunggu hingga versi otomatis tersimpan.'}
               </div>
             )}
             {selected && (
               <div className="space-y-4">
                 <div>
-                  {selected.label ? (
-                    <>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {selected.label ? (
                       <h2 className="text-lg font-semibold truncate">{selected.label}</h2>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        {formatTimestamp(selected.taken_at)}
-                      </div>
-                    </>
-                  ) : (
-                    <h2 className="text-lg font-semibold">
+                    ) : (
+                      <h2 className="text-lg font-semibold">{formatTimestamp(selected.taken_at)}</h2>
+                    )}
+                    {selected.kind === 'transition' && (
+                      <WorkflowStatusBadge status={selected.workflow_status as DocumentStatus} />
+                    )}
+                  </div>
+                  {selected.label && (
+                    <div className="text-xs text-muted-foreground mt-1">
                       {formatTimestamp(selected.taken_at)}
-                    </h2>
+                    </div>
+                  )}
+                  {selected.kind === 'transition' && selected.taken_by_username && (
+                    <div className="text-xs text-muted-foreground mt-1">
+                      Transisi oleh <strong className="text-foreground">{selected.taken_by_username}</strong>
+                    </div>
+                  )}
+                  {selected.kind === 'transition' && selected.transition_note && (
+                    <div className="mt-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 whitespace-pre-wrap">
+                      <span className="font-medium">Catatan:</span> {selected.transition_note}
+                    </div>
                   )}
                   {selected.contributors.length > 0 && (
                     <div className="text-xs text-muted-foreground mt-1 inline-flex items-center gap-1 flex-wrap">
@@ -191,9 +230,10 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
           {/* RIGHT — list */}
           <aside className="w-80 shrink-0 border-l overflow-auto">
             <div className="p-2 space-y-1">
-              {list.data?.map((s) => {
+              {visibleList.map((s) => {
                 const labeled = !!s.label;
                 const isEditing = editingId === s.id;
+                const isTransition = s.kind === 'transition';
                 return (
                   <div
                     key={s.id}
@@ -230,7 +270,15 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                           {formatTimestamp(s.taken_at)}
                         </div>
                       )}
-                      {s.contributors.length > 0 && (
+                      {isTransition && (
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <WorkflowStatusBadge status={s.workflow_status as DocumentStatus} size="sm" />
+                          {s.taken_by_username && (
+                            <span className="text-xs text-muted-foreground truncate">oleh {s.taken_by_username}</span>
+                          )}
+                        </div>
+                      )}
+                      {!isTransition && s.contributors.length > 0 && (
                         <div className="text-xs text-muted-foreground mt-0.5 overflow-hidden">
                           <ContributorChips list={s.contributors} />
                         </div>

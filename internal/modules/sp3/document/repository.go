@@ -450,7 +450,8 @@ func (r *Repository) LatestSnapshotUpdateID(ctx context.Context, docID int64) (i
 func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) ([]SnapshotSummary, error) {
 	if limit <= 0 || limit > 200 { limit = 50 }
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.taken_by, s.taken_at, s.kind::text, s.label, s.workflow_status::text, s.transition_note,
+		SELECT s.id, s.taken_by, COALESCE(taker.username, ''),
+		       s.taken_at, s.kind::text, s.label, s.workflow_status::text, s.transition_note,
 		  COALESCE((
 		    SELECT json_agg(json_build_object('user_id', x.user_id, 'username', x.username)
 		                    ORDER BY x.username)
@@ -471,6 +472,7 @@ func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) 
 		    ) x
 		  ), '[]'::json) AS contributors
 		FROM sp3_document_snapshot s
+		LEFT JOIN core_user taker ON taker.id = s.taken_by
 		WHERE s.document_id = $1
 		ORDER BY s.taken_at DESC LIMIT $2`, docID, limit)
 	if err != nil { return nil, err }
@@ -479,7 +481,7 @@ func (r *Repository) ListSnapshots(ctx context.Context, docID int64, limit int) 
 	for rows.Next() {
 		var s SnapshotSummary
 		var contribJSON []byte
-		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus, &s.TransitionNote, &contribJSON); err != nil {
+		if err := rows.Scan(&s.ID, &s.TakenBy, &s.TakenByUsername, &s.TakenAt, &s.Kind, &s.Label, &s.WorkflowStatus, &s.TransitionNote, &contribJSON); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(contribJSON, &s.Contributors); err != nil {

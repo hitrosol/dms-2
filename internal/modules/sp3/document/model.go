@@ -69,14 +69,15 @@ type SnapshotContributor struct {
 
 // SnapshotSummary is the lighter row returned by list endpoints — no payload.
 type SnapshotSummary struct {
-	ID             int64                 `json:"id"`
-	TakenBy        int64                 `json:"taken_by"`
-	TakenAt        time.Time             `json:"taken_at"`
-	Kind           string                `json:"kind"`
-	Label          *string               `json:"label,omitempty"`
-	TransitionNote *string               `json:"transition_note,omitempty"`
-	WorkflowStatus string                `json:"workflow_status"`
-	Contributors   []SnapshotContributor `json:"contributors"`
+	ID              int64                 `json:"id"`
+	TakenBy         int64                 `json:"taken_by"`
+	TakenByUsername string                `json:"taken_by_username"`
+	TakenAt         time.Time             `json:"taken_at"`
+	Kind            string                `json:"kind"`
+	Label           *string               `json:"label,omitempty"`
+	TransitionNote  *string               `json:"transition_note,omitempty"`
+	WorkflowStatus  string                `json:"workflow_status"`
+	Contributors    []SnapshotContributor `json:"contributors"`
 }
 
 // CreateSnapshotInput is the body accepted by the snapshot endpoint.
