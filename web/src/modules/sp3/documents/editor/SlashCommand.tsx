@@ -2,21 +2,19 @@ import { Extension, type Editor } from '@tiptap/core';
 import Suggestion from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
 import tippy, { type Instance as TippyInstance } from 'tippy.js';
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { forwardRef, Fragment, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
-  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, type LucideIcon,
+  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, type LucideIcon,
 } from 'lucide-react';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
-import { availableKinds, loadDriver } from './diagram/registry';
-import { DiagramKindPicker, type PickerEntry } from './diagram/DiagramKindPicker';
-import type { DiagramKind } from './diagram/types';
 
 interface SlashItem {
   title: string;
   keywords: string[];
   icon: LucideIcon;
   command: (editor: Editor) => void;
+  separator?: boolean;  // render horizontal divider ABOVE this item
 }
 
 const items: SlashItem[] = [
@@ -34,86 +32,23 @@ const items: SlashItem[] = [
     const file = await pickImageFile();
     if (file) await uploadAndInsert(e, file);
   } },
-  { title: 'Diagram', keywords: ['mermaid', 'flowchart', 'diagram'], icon: Workflow, command: async (editor) => {
-    const kinds = availableKinds();
-    if (kinds.length === 0) return;
-    if (kinds.length === 1) {
-      // Single-driver shortcut (Phase 1 behavior preserved if Excalidraw ever removed).
-      try {
-        const d = await loadDriver(kinds[0]);
-        editor.chain().focus().insertDiagram({ kind: d.kind, source: d.defaultSource }).run();
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error('[diagram] gagal memuat driver', err);
-      }
-      return;
-    }
-    // Multiple drivers: pre-load metadata + show picker.
-    // Use allSettled so a single failed driver doesn't block the picker entirely.
-    const results = await Promise.allSettled(kinds.map((k) => loadDriver(k)));
-    const entries: PickerEntry[] = results
-      .filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof loadDriver>>> => r.status === 'fulfilled')
-      .map((r) => ({
-        kind: r.value.kind, label: r.value.label, iconName: r.value.iconName, defaultSource: r.value.defaultSource,
-      }));
-    results.filter((r) => r.status === 'rejected').forEach((r) => {
+  { title: 'Mermaid', keywords: ['diagram', 'flowchart', 'mermaid'], icon: Workflow, separator: true, command: async (editor) => {
+    try {
+      const { default: driver } = await import('./diagram/drivers/mermaid');
+      editor.chain().focus().insertDiagram({ kind: driver.kind, source: driver.defaultSource }).run();
+    } catch (err) {
       // eslint-disable-next-line no-console
-      console.error('[diagram] driver gagal dimuat', (r as PromiseRejectedResult).reason);
-    });
-    if (entries.length === 0) {
-      // eslint-disable-next-line no-console
-      console.error('[diagram] tidak ada driver tersedia');
-      return;
+      console.error('[diagram] gagal memuat driver mermaid', err);
     }
-
-    // Mount picker via tippy at caret position with Esc + outside-click handlers.
-    const { from } = editor.state.selection;
-    const coords = editor.view.coordsAtPos(from);
-    let popupInstance: TippyInstance | null = null;
-    let renderer: ReactRenderer | null = null;
-    const close = () => {
-      document.removeEventListener('mousedown', onOutside, true);
-      document.removeEventListener('keydown', onEsc, true);
-      popupInstance?.destroy();
-      renderer?.destroy();
-      popupInstance = null;
-      renderer = null;
-    };
-    const onOutside = (e: MouseEvent) => {
-      const popper = popupInstance?.popper;
-      if (popper && !popper.contains(e.target as Node)) close();
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      }
-    };
-    renderer = new ReactRenderer(DiagramKindPicker, {
-      props: {
-        drivers: entries,
-        onPick: (kind: DiagramKind, source: string) => {
-          editor.chain().focus().insertDiagram({ kind, source }).run();
-          close();
-        },
-        onClose: close,
-      },
-      editor,
-    });
-    popupInstance = tippy(document.body, {
-      getReferenceClientRect: () => new DOMRect(coords.left, coords.top, 0, 0),
-      appendTo: () => document.body,
-      content: renderer.element,
-      showOnCreate: true,
-      interactive: true,
-      trigger: 'manual',
-      placement: 'bottom-start',
-    });
-    // Attach handlers AFTER popup is up.
-    setTimeout(() => {
-      document.addEventListener('mousedown', onOutside, true);
-      document.addEventListener('keydown', onEsc, true);
-    }, 0);
+  } },
+  { title: 'Excalidraw', keywords: ['diagram', 'draw', 'excalidraw', 'gambar'], icon: Pencil, command: async (editor) => {
+    try {
+      const { default: driver } = await import('./diagram/drivers/excalidraw');
+      editor.chain().focus().insertDiagram({ kind: driver.kind, source: driver.defaultSource }).run();
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('[diagram] gagal memuat driver excalidraw', err);
+    }
   } },
 ];
 
@@ -162,16 +97,19 @@ const SlashList = forwardRef<SlashListRef, SlashListProps>(({ items, command }, 
       {items.map((it, idx) => {
         const Icon = it.icon;
         return (
-          <button
-            key={it.title}
-            onClick={() => command(it)}
-            className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left ${
-              idx === selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'
-            }`}
-          >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span>{it.title}</span>
-          </button>
+          <Fragment key={it.title}>
+            {it.separator && <div className="border-t border-border my-1" role="separator" />}
+            <button
+              type="button"
+              onClick={() => command(it)}
+              className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left ${
+                idx === selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{it.title}</span>
+            </button>
+          </Fragment>
         );
       })}
     </div>

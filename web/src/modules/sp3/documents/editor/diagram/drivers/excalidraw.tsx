@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import '@excalidraw/excalidraw/index.css';
 import type { DiagramDriver, DriverEditorProps, DriverViewProps } from '../types';
 
 // Lazy load Excalidraw module. Cached promise so multiple Excalidraw nodes share the chunk.
