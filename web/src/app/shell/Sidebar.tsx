@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { PanelLeftClose } from 'lucide-react';
 import { AdminSidebar } from './AdminSidebar';
 import { Sp3Sidebar } from './Sp3Sidebar';
 import { SIDEBAR_MIN, SIDEBAR_MAX, useSidebarLayout } from './SidebarLayoutContext';
@@ -11,7 +12,7 @@ import { SIDEBAR_MIN, SIDEBAR_MAX, useSidebarLayout } from './SidebarLayoutConte
  */
 export function Sidebar() {
   const loc = useLocation();
-  const { width, setWidth, collapsed } = useSidebarLayout();
+  const { width, setWidth, collapsed, toggleCollapsed } = useSidebarLayout();
   const draggingRef = useRef(false);
 
   const onPointerDown = useCallback(
@@ -61,11 +62,20 @@ export function Sidebar() {
 
   return (
     <div
-      className="relative shrink-0"
+      className="relative shrink-0 group/sidebar"
       style={{ width: `${width}px` }}
       aria-label="Sidebar"
     >
       {content}
+      <button
+        type="button"
+        onClick={toggleCollapsed}
+        title="Sembunyikan sidebar"
+        aria-label="Sembunyikan sidebar"
+        className="absolute top-2 right-2 z-20 inline-flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent opacity-0 group-hover/sidebar:opacity-100 focus-visible:opacity-100 transition-opacity"
+      >
+        <PanelLeftClose className="h-4 w-4" />
+      </button>
       <div
         role="separator"
         aria-orientation="vertical"

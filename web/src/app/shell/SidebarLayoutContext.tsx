@@ -45,11 +45,15 @@ const SidebarLayoutContext = createContext<Ctx | null>(null);
 export function SidebarLayoutProvider({ children }: { children: ReactNode }) {
   const [persisted, setPersisted] = useState<Persisted>(() => loadPersisted());
 
-  // Auto-collapse on narrow viewport; restore previous width when wide again.
+  // Auto-collapse on narrow viewport. We only *force* collapse when the
+  // viewport is narrow; on wide viewport we leave the user's choice alone so
+  // that manual collapse (toggle button) persists.
   useEffect(() => {
     const onResize = () => {
       const narrow = window.innerWidth < COLLAPSE_BREAKPOINT;
-      setPersisted((p) => (p.collapsed === narrow ? p : { ...p, collapsed: narrow }));
+      if (narrow) {
+        setPersisted((p) => (p.collapsed ? p : { ...p, collapsed: true }));
+      }
     };
     onResize();
     window.addEventListener('resize', onResize);
