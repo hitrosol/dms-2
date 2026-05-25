@@ -1,6 +1,8 @@
 import { Node, mergeAttributes } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import type { DiagramKind } from './types';
 
-const MAX_SOURCE_BYTES = 64 * 1024;
+export const DIAGRAM_MAX_SOURCE_BYTES = 64 * 1024;
 
 function genId(): string {
   // RFC4122 v4-ish; cukup random untuk identitas node lokal.
@@ -21,7 +23,7 @@ function clampSource(source: string, max: number): string {
 
 export interface DiagramAttrs {
   diagramId: string | null;
-  kind: 'mermaid' | 'excalidraw' | 'drawio';
+  kind: DiagramKind;
   source: string;
   version: number;
 }
@@ -55,11 +57,9 @@ export const DiagramNode = Node.create({
       },
       source: {
         default: '',
-        parseHTML: (el) => (el as HTMLElement).getAttribute('data-source') ?? '',
-        renderHTML: (attrs) => {
-          const max = MAX_SOURCE_BYTES;
-          return { 'data-source': clampSource(String(attrs.source ?? ''), max) };
-        },
+        parseHTML: (el) =>
+          clampSource((el as HTMLElement).getAttribute('data-source') ?? '', DIAGRAM_MAX_SOURCE_BYTES),
+        renderHTML: (attrs) => ({ 'data-source': String(attrs.source ?? '') }),
       },
       version: {
         default: 1,
@@ -85,13 +85,35 @@ export const DiagramNode = Node.create({
           const full: DiagramAttrs = {
             diagramId: attrs.diagramId ?? genId(),
             kind: attrs.kind ?? 'mermaid',
-            source: clampSource(attrs.source ?? '', MAX_SOURCE_BYTES),
+            source: clampSource(attrs.source ?? '', DIAGRAM_MAX_SOURCE_BYTES),
             version: attrs.version ?? 1,
           };
           return chain().insertContent({ type: this.name, attrs: full }).run();
         },
     };
   },
-});
 
-export const DIAGRAM_MAX_SOURCE_BYTES = MAX_SOURCE_BYTES;
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('diagramSourceCap'),
+        appendTransaction: (transactions, _oldState, newState) => {
+          if (!transactions.some((t) => t.docChanged)) return null;
+          const tr = newState.tr;
+          let changed = false;
+          newState.doc.descendants((node, pos) => {
+            if (node.type.name !== 'diagram') return true;
+            const src = String(node.attrs.source ?? '');
+            const clamped = clampSource(src, DIAGRAM_MAX_SOURCE_BYTES);
+            if (clamped !== src) {
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, source: clamped });
+              changed = true;
+            }
+            return true;
+          });
+          return changed ? tr : null;
+        },
+      }),
+    ];
+  },
+});
