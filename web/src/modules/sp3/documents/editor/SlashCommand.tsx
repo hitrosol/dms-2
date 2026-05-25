@@ -5,9 +5,12 @@ import tippy, { type Instance as TippyInstance } from 'tippy.js';
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
-  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, type LucideIcon,
+  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, type LucideIcon,
 } from 'lucide-react';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
+import { DiagramKindPicker } from './diagram/DiagramKindPicker';
+import { availableKinds, loadDriver } from './diagram/registry';
+import type { DiagramKind } from './diagram/types';
 
 interface SlashItem {
   title: string;
@@ -30,6 +33,41 @@ const items: SlashItem[] = [
   { title: 'Image',         keywords: ['img', 'gambar', 'upload'], icon: ImageIcon, command: async (e) => {
     const file = await pickImageFile();
     if (file) await uploadAndInsert(e, file);
+  } },
+  { title: 'Diagram', keywords: ['mermaid', 'flowchart', 'diagram'], icon: Workflow, command: (editor) => {
+    const kinds = availableKinds();
+    if (kinds.length === 1) {
+      // Phase 1 shortcut: hanya Mermaid → langsung insert tanpa picker.
+      loadDriver(kinds[0]).then((d) => {
+        editor.chain().focus().insertDiagram({ kind: d.kind, source: d.defaultSource }).run();
+      });
+      return;
+    }
+    // Phase 2/3: tampilkan picker via tippy popup di posisi caret.
+    const { from } = editor.state.selection;
+    const coords = editor.view.coordsAtPos(from);
+    let popup: TippyInstance | null = null;
+    let renderer: ReactRenderer | null = null;
+    const close = () => { popup?.destroy(); renderer?.destroy(); };
+    renderer = new ReactRenderer(DiagramKindPicker, {
+      props: {
+        onPick: (kind: DiagramKind, source: string) => {
+          editor.chain().focus().insertDiagram({ kind, source }).run();
+          close();
+        },
+        onClose: close,
+      },
+      editor,
+    });
+    popup = tippy(document.body, {
+      getReferenceClientRect: () => new DOMRect(coords.left, coords.top, 0, 0),
+      appendTo: () => document.body,
+      content: renderer.element,
+      showOnCreate: true,
+      interactive: true,
+      trigger: 'manual',
+      placement: 'bottom-start',
+    });
   } },
 ];
 
