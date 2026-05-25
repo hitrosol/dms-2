@@ -31,6 +31,24 @@ func PermissionTier(roles []string) string {
 	return ""
 }
 
+// PermissionTierForStatus combines role-based tier with status-based lock.
+// When the document is approved or archived, no caller — even drafter or
+// admin_sp3 — gets editor mode at the protocol level. Viewer mode is still
+// granted to roles that have it; biasa is still denied.
+func PermissionTierForStatus(roles []string, status string) string {
+	base := PermissionTier(roles)
+	if base == "" {
+		return ""
+	}
+	if status == "approved" || status == "archived" {
+		// Downgrade writer to viewer; viewer stays viewer.
+		if base == "writer" {
+			return "viewer"
+		}
+	}
+	return base
+}
+
 func anyMatch(roles []string, allowed map[string]bool) bool {
 	for _, r := range roles {
 		if allowed[r] {

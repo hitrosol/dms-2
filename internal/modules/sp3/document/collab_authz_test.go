@@ -25,3 +25,28 @@ func TestPermissionTier(t *testing.T) {
 		})
 	}
 }
+
+func TestPermissionTierForStatus(t *testing.T) {
+	cases := []struct {
+		roles  []string
+		status string
+		want   string
+	}{
+		{[]string{"drafter"}, "draft", "writer"},
+		{[]string{"drafter"}, "in_review", "writer"},
+		{[]string{"drafter"}, "pending_approval", "writer"},
+		{[]string{"drafter"}, "approved", "viewer"},
+		{[]string{"drafter"}, "archived", "viewer"},
+		{[]string{"admin_sp3"}, "approved", "viewer"},
+		{[]string{"reviewer"}, "approved", "viewer"},
+		{[]string{"reviewer"}, "draft", "viewer"},
+		{[]string{"user"}, "approved", ""}, // denied regardless of status
+		{[]string{"user"}, "draft", ""},
+	}
+	for _, tc := range cases {
+		got := PermissionTierForStatus(tc.roles, tc.status)
+		if got != tc.want {
+			t.Errorf("roles=%v status=%s: got %q want %q", tc.roles, tc.status, got, tc.want)
+		}
+	}
+}
