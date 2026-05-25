@@ -5,7 +5,7 @@ import tippy, { type Instance as TippyInstance } from 'tippy.js';
 import { forwardRef, Fragment, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
-  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, type LucideIcon,
+  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, Network, type LucideIcon,
 } from 'lucide-react';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
 
@@ -48,6 +48,15 @@ const items: SlashItem[] = [
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[diagram] gagal memuat driver excalidraw', err);
+    }
+  } },
+  { title: 'Drawio', keywords: ['diagram', 'drawio', 'diagrams.net', 'mxgraph'], icon: Network, command: async (editor) => {
+    try {
+      const { default: driver } = await import('./diagram/drivers/drawio');
+      editor.chain().focus().insertDiagram({ kind: driver.kind, source: driver.defaultSource }).run();
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('[diagram] gagal memuat driver drawio', err);
     }
   } },
 ];
