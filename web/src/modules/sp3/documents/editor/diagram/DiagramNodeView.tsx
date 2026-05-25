@@ -12,6 +12,11 @@ export function DiagramNodeView(props: NodeViewProps) {
   const source = String(node.attrs.source ?? '');
   const version = Number(node.attrs.version ?? 1);
 
+  // TODO(task-7): mode state resets on NodeView remount (TipTap remounts on
+  // structural changes/collab restore). Editor (Task 7) flushes source via
+  // debounced updateAttributes, so worst-case loss is ~300ms of typing — but
+  // if remount frequency becomes a problem, persist edit state in
+  // editor.storage.diagram.
   const [mode, setMode] = useState<Mode>('view');
   const [driver, setDriver] = useState<DiagramDriver | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -60,7 +65,13 @@ export function DiagramNodeView(props: NodeViewProps) {
       data-kind={kind}
     >
       {editable && (
-        <div className="absolute top-2 right-2 hidden group-hover:flex gap-1 bg-popover border border-border rounded shadow-sm p-1 z-10">
+        <div
+          className={
+            `absolute top-2 right-2 gap-1 bg-popover border border-border rounded shadow-sm p-1 z-10 ${
+              props.selected ? 'flex' : 'hidden group-hover:flex'
+            }`
+          }
+        >
           <button
             type="button"
             onClick={() => setMode('edit')}
