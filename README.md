@@ -94,17 +94,17 @@ Both are wired through `docker-compose.yml` — set them in your shell or
   with multiple tabs only consumes one slot. See
   `internal/modules/sp3/document/repository.go:ClaimEditorSlot`.
 
-## Diagram embed (Mermaid + Excalidraw)
+## Diagram embed (Mermaid + Excalidraw + Drawio)
 
-- Slash command `/diagram` → KindPicker → pilih Mermaid atau Excalidraw.
-- **Mermaid**: text source di-edit side-by-side dengan live preview (debounce 300ms). 64KB cap.
-- **Excalidraw**: full-card canvas editor (drag-drop shapes, drawing tools). 256KB cap. View mode render static SVG via `exportToSvg`.
-- Sumber disimpan sebagai TipTap node attribute (sync via Y.js).
+- Slash command `/diagram` → flat menu with **Mermaid**, **Excalidraw**, **Drawio** items (grouped).
+- **Mermaid**: text source side-by-side editor + live preview (debounce 300ms). 64KB cap. ~600KB lazy chunk.
+- **Excalidraw**: full-card canvas in blocking fullscreen modal + Save/Save&Exit/Close. 256KB cap. ~1MB lazy chunk.
+- **Drawio**: iframe to `embed.diagrams.net` in blocking fullscreen modal + Save/Save&Exit/Close. 512KB cap. SVG snapshot cached for fast view mode. Drawio requires internet — editor loads from `embed.diagrams.net`; XML stays in the iframe sandbox (data tidak upload ke pihak ketiga). ~5KB driver + ~26KB DOMPurify (sanitize SVG).
+- Source disimpan sebagai TipTap node attribute (sync via Y.js). Snapshot/restore inherits.
 - Edit lock per node via awareness — user lain lihat banner kuning dan tombol Edit disabled.
 - Resize handle (drag pojok kanan-bawah) + alignment (left/center/right) via toolbar.
-- Bundle Mermaid (~600KB) dan Excalidraw (~1MB) di-lazy-load — tidak masuk initial bundle SP3.
 
-Driver Drawio menyusul di Phase 3 — framework `DiagramNode` sudah extensible.
+Framework `DiagramNode` extensible — driver baru tinggal tambah file di `drivers/` + register di `registry.ts` + tambah icon di SlashCommand.
 
 ## Tests
 
