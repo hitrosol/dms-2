@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { Edit2, Trash2, Copy, Workflow } from 'lucide-react';
 import { loadDriver } from './registry';
 import type { DiagramDriver, DiagramKind } from './types';
+import { useDiagramLock } from './useDiagramLock';
+import { DiagramLockBanner } from './DiagramLockBanner';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 
 type Mode = 'view' | 'edit';
 
@@ -32,6 +35,21 @@ export function DiagramNodeView(props: NodeViewProps) {
   }, [kind]);
 
   const editable = editor.isEditable;
+
+  const provider =
+    (editor.storage.collabBridge?.provider as HocuspocusProvider | null | undefined) ?? null;
+  const lock = useDiagramLock(provider, node.attrs.diagramId as string | null);
+
+  function enterEdit() {
+    if (lock.lockedByOther) return;
+    lock.acquire();
+    setMode('edit');
+  }
+
+  function exitEdit() {
+    lock.release();
+    setMode('view');
+  }
 
   if (loadError) {
     return (
@@ -64,6 +82,12 @@ export function DiagramNodeView(props: NodeViewProps) {
       data-diagram-id={node.attrs.diagramId}
       data-kind={kind}
     >
+      {lock.lockedByOther && mode === 'view' && (
+        <DiagramLockBanner
+          userName={lock.lockedByOther.userName}
+          userColor={lock.lockedByOther.userColor}
+        />
+      )}
       {editable && mode === 'view' && (
         <div
           className={
@@ -74,9 +98,10 @@ export function DiagramNodeView(props: NodeViewProps) {
         >
           <button
             type="button"
-            onClick={() => setMode('edit')}
-            className="p-1 hover:bg-muted rounded"
-            title="Edit"
+            onClick={enterEdit}
+            disabled={!!lock.lockedByOther}
+            className={`p-1 rounded ${lock.lockedByOther ? 'opacity-40 cursor-not-allowed' : 'hover:bg-muted'}`}
+            title={lock.lockedByOther ? `Sedang diedit oleh ${lock.lockedByOther.userName}` : 'Edit'}
             aria-label="Edit diagram"
           >
             <Edit2 className="w-3.5 h-3.5" />
@@ -114,8 +139,9 @@ export function DiagramNodeView(props: NodeViewProps) {
           version={version}
           onChange={(next) => {
             props.updateAttributes({ source: next });
+            lock.acquire(); // re-arm 30s idle timer on every persisted change
           }}
-          onClose={() => setMode('view')}
+          onClose={exitEdit}
         />
       )}
     </NodeViewWrapper>

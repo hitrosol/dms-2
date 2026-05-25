@@ -12,6 +12,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { SlashCommand } from './SlashCommand';
 import { CommentMark } from '../comments/CommentMark';
 import { DiagramNode } from './diagram/DiagramNode';
+import { CollabBridge } from './diagram/collabBridge';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import type { Doc as YDoc } from 'yjs';
@@ -92,6 +93,7 @@ export function collabExtensions(opts: {
     DiffNew,
     Collaboration.configure({ document: opts.doc }),
     CollaborationCursor.configure({ provider: opts.provider, user: opts.user }),
+    CollabBridge.configure({ provider: opts.provider }),
   ];
 }
 
