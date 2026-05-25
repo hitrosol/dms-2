@@ -264,15 +264,8 @@ const drivers = {
 ### Backend
 Nothing.
 
-### Frontend unit (Vitest)
-- `drivers/mermaid.tsx` → `validate(source)` return `{ok, error?}` benar untuk: syntax valid (flowchart sederhana), syntax invalid (token salah), empty string (ok).
-- `DiagramNode.ts` → schema serialization roundtrip: insert node dengan attrs → toJSON → fromJSON → attrs identik.
-- `registry.ts` → lazy-load promise resolve & return shape `{View, Editor, validate, defaultSource}`.
-
-### Frontend component (React Testing Library)
-- `DiagramNodeView` view-mode → render preview, tidak ada textarea.
-- `DiagramNodeView` edit-mode → klik Edit reveal textarea + preview, ketik trigger debounce, Esc collapse.
-- `DiagramLockBanner` → render banner dengan nama user dari awareness mock.
+### Frontend unit / component tests
+**Skip Phase 1.** Codebase belum punya Vitest/RTL setup. Daripada nambah infra baru, andalkan Playwright E2E + manual smoke. Kalau di Phase 2/3 butuh testing logika non-UI (mis: format converter), tambah Vitest saat itu.
 
 ### E2E (Playwright) — 2 spec baru
 
