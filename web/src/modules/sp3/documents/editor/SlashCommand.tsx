@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
 import { availableKinds, loadDriver } from './diagram/registry';
+import { DiagramKindPicker, type PickerEntry } from './diagram/DiagramKindPicker';
+import type { DiagramKind } from './diagram/types';
 
 interface SlashItem {
   title: string;
@@ -32,17 +34,82 @@ const items: SlashItem[] = [
     const file = await pickImageFile();
     if (file) await uploadAndInsert(e, file);
   } },
-  { title: 'Diagram', keywords: ['mermaid', 'flowchart', 'diagram'], icon: Workflow, command: (editor) => {
+  { title: 'Diagram', keywords: ['mermaid', 'flowchart', 'diagram'], icon: Workflow, command: async (editor) => {
     const kinds = availableKinds();
     if (kinds.length === 0) return;
-    loadDriver(kinds[0])
-      .then((d) => {
+    if (kinds.length === 1) {
+      // Single-driver shortcut (Phase 1 behavior preserved if Excalidraw ever removed).
+      try {
+        const d = await loadDriver(kinds[0]);
         editor.chain().focus().insertDiagram({ kind: d.kind, source: d.defaultSource }).run();
-      })
-      .catch((err) => {
+      } catch (err) {
         // eslint-disable-next-line no-console
         console.error('[diagram] gagal memuat driver', err);
-      });
+      }
+      return;
+    }
+    // Multiple drivers: pre-load metadata + show picker.
+    let entries: PickerEntry[];
+    try {
+      entries = await Promise.all(
+        kinds.map((k) => loadDriver(k).then((d) => ({
+          kind: d.kind, label: d.label, iconName: d.iconName, defaultSource: d.defaultSource,
+        })))
+      );
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('[diagram] gagal memuat driver list', err);
+      return;
+    }
+
+    // Mount picker via tippy at caret position with Esc + outside-click handlers.
+    const { from } = editor.state.selection;
+    const coords = editor.view.coordsAtPos(from);
+    let popupInstance: TippyInstance | null = null;
+    let renderer: ReactRenderer | null = null;
+    const close = () => {
+      document.removeEventListener('mousedown', onOutside, true);
+      document.removeEventListener('keydown', onEsc, true);
+      popupInstance?.destroy();
+      renderer?.destroy();
+      popupInstance = null;
+      renderer = null;
+    };
+    const onOutside = (e: MouseEvent) => {
+      const popper = popupInstance?.popper;
+      if (popper && !popper.contains(e.target as Node)) close();
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    };
+    renderer = new ReactRenderer(DiagramKindPicker, {
+      props: {
+        drivers: entries,
+        onPick: (kind: DiagramKind, source: string) => {
+          editor.chain().focus().insertDiagram({ kind, source }).run();
+          close();
+        },
+        onClose: close,
+      },
+      editor,
+    });
+    popupInstance = tippy(document.body, {
+      getReferenceClientRect: () => new DOMRect(coords.left, coords.top, 0, 0),
+      appendTo: () => document.body,
+      content: renderer.element,
+      showOnCreate: true,
+      interactive: true,
+      trigger: 'manual',
+      placement: 'bottom-start',
+    });
+    // Attach handlers AFTER popup is up.
+    setTimeout(() => {
+      document.addEventListener('mousedown', onOutside, true);
+      document.addEventListener('keydown', onEsc, true);
+    }, 0);
   } },
 ];
 
