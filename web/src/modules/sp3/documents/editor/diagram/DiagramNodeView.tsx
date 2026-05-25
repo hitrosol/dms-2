@@ -212,7 +212,7 @@ export function DiagramNodeView(props: NodeViewProps) {
 
         {mode === 'view' && (
           <div className="p-4">
-            <View source={source} version={version} preview="" />
+            <View source={source} version={version} preview={String(node.attrs.preview ?? '')} />
           </div>
         )}
 
