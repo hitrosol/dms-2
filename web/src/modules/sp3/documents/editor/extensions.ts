@@ -13,6 +13,7 @@ import { SlashCommand } from './SlashCommand';
 import { CommentMark } from '../comments/CommentMark';
 import { DiagramNode } from './diagram/DiagramNode';
 import { CollabBridge } from './diagram/collabBridge';
+import { PDFNode } from './pdf/PDFNode';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import type { Doc as YDoc } from 'yjs';
@@ -46,6 +47,7 @@ export const editorExtensions = [
   }),
   SlashCommand,
   DiagramNode,
+  PDFNode,
   CommentMark,
   DiffNew,
 ];
@@ -89,6 +91,7 @@ export function collabExtensions(opts: {
     }),
     SlashCommand,
     DiagramNode,
+    PDFNode,
     CommentMark,
     DiffNew,
     Collaboration.configure({ document: opts.doc }),

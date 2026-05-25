@@ -5,9 +5,12 @@ import tippy, { type Instance as TippyInstance } from 'tippy.js';
 import { forwardRef, Fragment, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
-  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, Network, type LucideIcon,
+  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, Network, FileText, type LucideIcon,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
+import { uploadPDF } from '@/api/sp3-pdf';
+import { ApiError } from '@/api/types';
 
 interface SlashItem {
   title: string;
@@ -57,6 +60,31 @@ const items: SlashItem[] = [
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[diagram] gagal memuat driver drawio', err);
+    }
+  } },
+  { title: 'Embed PDF', keywords: ['pdf', 'embed', 'upload', 'dokumen', 'sop'], icon: FileText, separator: true, command: async (editor) => {
+    // Picker → upload → insert PDFNode at cursor.
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.click();
+    const file: File | null = await new Promise((resolve) => {
+      input.onchange = () => {
+        resolve(input.files?.[0] ?? null);
+        input.remove();
+      };
+    });
+    if (!file) return;
+    const t = toast.loading(`Mengunggah ${file.name}…`);
+    try {
+      const up = await uploadPDF(file);
+      editor.chain().focus().insertPDF({ src: up.filename, originalName: up.original_name }).run();
+      toast.success('PDF tertanam', { id: t });
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.body.message : 'Gagal mengunggah PDF';
+      toast.error(msg, { id: t });
     }
   } },
 ];
