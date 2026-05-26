@@ -18,7 +18,7 @@ interface Props {
   onSelectAnchor: (anchorId: string) => void;
 }
 
-type Status = 'all' | 'open' | 'resolved';
+type Status = 'all' | 'open' | 'resolved' | 'deleted';
 
 export function CommentSidebar({ docId, workspaceId, currentUserId, canWrite, isAnchorAlive, onClose, onSelectAnchor }: Props) {
   const qc = useQueryClient();
@@ -30,14 +30,22 @@ export function CommentSidebar({ docId, workspaceId, currentUserId, canWrite, is
   const { mentionsByComment, markSeen } = useMentions(docId);
 
   const all = list.data ?? [];
+  // For Deleted filter we want EVERY soft-deleted comment, regardless of orphan/anchor.
+  // For other filters we only consider not-deleted comments, with orphans split out.
   const notDeleted = all.filter((c) => !c.deleted_at);
+  const deleted = all.filter((c) => c.deleted_at);
   const orphan = notDeleted.filter((c) => c.anchor_id && !isAnchorAlive(c.anchor_id));
   const inDoc = notDeleted.filter((c) => !orphan.includes(c));
 
-  let filtered = inDoc;
-  if (status === 'open')     filtered = filtered.filter((c) => !c.resolved_at);
-  if (status === 'resolved') filtered = filtered.filter((c) => c.resolved_at);
-  if (forMe)                 filtered = filtered.filter((c) => mentionsByComment.has(c.id));
+  let filtered: Comment[];
+  if (status === 'deleted') {
+    filtered = deleted;
+  } else {
+    filtered = inDoc;
+    if (status === 'open')     filtered = filtered.filter((c) => !c.resolved_at);
+    if (status === 'resolved') filtered = filtered.filter((c) => c.resolved_at);
+  }
+  if (forMe) filtered = filtered.filter((c) => mentionsByComment.has(c.id));
 
   const reply = useMutation({
     mutationFn: ({ parent_id, body_json }: { parent_id: number; body_json: JsonDoc }) =>
@@ -65,9 +73,9 @@ export function CommentSidebar({ docId, workspaceId, currentUserId, canWrite, is
   }
 
   return (
-    <aside className="w-80 shrink-0 border-l bg-background flex flex-col">
+    <aside className="w-80 shrink-0 border bg-background flex flex-col sticky top-4 self-start max-h-[calc(100vh-2rem)] rounded-md overflow-hidden">
       <header className="px-3 py-2 border-b flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Komentar ({inDoc.length})</h2>
+        <h2 className="text-sm font-semibold">Komentar ({filtered.length})</h2>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup panel komentar" className="h-7 w-7">
           <X className="h-4 w-4" />
         </Button>
@@ -78,9 +86,10 @@ export function CommentSidebar({ docId, workspaceId, currentUserId, canWrite, is
           onChange={(e) => setStatus(e.target.value as Status)}
           className="text-xs border rounded px-2 py-1 bg-background"
         >
-          <option value="all">Semua</option>
+          <option value="all">Semua (aktif)</option>
           <option value="open">Open</option>
           <option value="resolved">Resolved</option>
+          <option value="deleted">Deleted</option>
         </select>
         <button
           type="button"
@@ -121,7 +130,7 @@ export function CommentSidebar({ docId, workspaceId, currentUserId, canWrite, is
           </div>
         )}
 
-        {orphan.length > 0 && (
+        {status !== 'deleted' && orphan.length > 0 && (
           <details className="pt-2 border-t mt-2" open>
             <summary className="text-xs uppercase tracking-wide text-destructive cursor-pointer px-1">
               Original Content Deleted ({orphan.length})

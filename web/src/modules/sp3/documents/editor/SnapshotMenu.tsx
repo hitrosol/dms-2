@@ -11,10 +11,11 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SnapshotPreview } from './SnapshotPreview';
 import { SnapshotApprovedDiff } from './SnapshotApprovedDiff';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
 import type { SnapshotSummary } from '../types';
 import { WorkflowStatusBadge } from '../workflow/WorkflowStatusBadge';
 import type { DocumentStatus } from '../workflow/types';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
+import { Checkbox } from '@/ui/checkbox';
 
 interface Props {
   docId: number;
@@ -68,6 +69,7 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
   const [filter, setFilter] = useState<'all' | 'milestone' | 'approved'>('all');
+  const [showHighlights, setShowHighlights] = useState(true);
   const editRef = useRef<HTMLInputElement | null>(null);
 
   const list = useQuery({
@@ -169,12 +171,20 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                 Versi otomatis tersimpan setelah 5 menit tanpa perubahan. Pilih versi di kanan untuk pratinjau, atau klik titik tiga untuk memberi nama dan memulihkan.
               </SheetDescription>
             </div>
-            <DropdownMenu>
+            <div className="flex items-center gap-3 shrink-0 mr-8">
+              <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                <Checkbox
+                  checked={showHighlights}
+                  onCheckedChange={(v) => setShowHighlights(v === true)}
+                  aria-label="Tampilkan highlight perubahan"
+                />
+                <span>Highlight perubahan</span>
+              </label>
+              <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="shrink-0 mr-8"
                   title="Filter versi"
                 >
                   {filter === 'all' ? 'All' : filter === 'milestone' ? 'Milestone' : 'Approved'}
@@ -202,6 +212,7 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                 </DropdownMenuCheckboxItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            </div>
           </div>
         </SheetHeader>
 
@@ -255,7 +266,7 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                     </div>
                   )}
                 </div>
-                <div className="border-t pt-4">
+                <div className={cn('border-t pt-4', !showHighlights && 'sp3-no-diff-highlight')}>
                   {selected.kind === 'transition' && selected.workflow_status === 'approved' ? (
                     <Tabs defaultValue="preview" className="w-full">
                       <TabsList>

@@ -156,3 +156,26 @@
   background: rgb(30 58 138 / 0.4);
   color: rgb(147 197 253);
 }
+
+/* When the Snapshot history sheet toggles "Highlight perubahan" off, suppress
+   per-author insertion highlights inline (overrides the inline style on
+   <mark data-diff-new>). */
+.sp3-no-diff-highlight mark[data-diff-new],
+.sp3-no-diff-highlight mark[data-diff-new][style] {
+  background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  border-bottom: 0 !important;
+}
+
+/* Also dim the +/- styled rows in the Perubahan tab so toggle affects both
+   surfaces. */
+.sp3-no-diff-highlight .bg-emerald-50,
+.sp3-no-diff-highlight .bg-rose-50 {
+  background-color: transparent !important;
+}
+.sp3-no-diff-highlight .line-through {
+  text-decoration: none !important;
+}

@@ -31,7 +31,7 @@ import { SnapshotMenu } from './editor/SnapshotMenu';
 import { useResolvedRoles, canRead, canWrite, canDelete } from './hooks/useResolvedRoles';
 import type { CollabStatus } from './editor/useCollabDoc';
 import { WorkflowStatusBadge } from './workflow/WorkflowStatusBadge';
-import { WorkflowActions } from './workflow/WorkflowActions';
+import { WorkflowActions, WorkflowSecondaryMenuItems } from './workflow/WorkflowActions';
 import { WorkflowLockBanner } from './workflow/WorkflowLockBanner';
 import type { DocumentStatus } from './workflow/types';
 
@@ -217,7 +217,7 @@ export function DocumentPageCollab() {
   if (isUserBiasa) {
     return (
       <PageContainer>
-        <header className="flex items-center justify-between gap-2 mb-4">
+        <header className="sticky top-0 z-30 -mx-8 px-8 py-3 bg-background/95 backdrop-blur border-b flex items-center justify-between gap-2 mb-4">
           <Link to={`/sp3/workspaces/${workspaceId}`} className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
           </Link>
@@ -267,7 +267,7 @@ export function DocumentPageCollab() {
 
   return (
     <PageContainer>
-      <header className="flex items-center justify-between gap-2 mb-4">
+      <header className="sticky top-0 z-30 -mx-8 px-8 py-3 bg-background/95 backdrop-blur border-b flex items-center justify-between gap-2 mb-4">
         <Link to={`/sp3/workspaces/${workspaceId}`} className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
         </Link>
@@ -289,15 +289,21 @@ export function DocumentPageCollab() {
             <MessageSquare className="h-4 w-4" />
           </Button>
           <SnapshotMenu docId={documentId} canWrite={writable} />
-          {canDelete(roles, docQuery.data?.created_by, user?.id) && (
+          {(writable || canDelete(roles, docQuery.data?.created_by, user?.id)) && docQuery.data && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm"><MoreHorizontal className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="sm" aria-label="Aksi lain"><MoreHorizontal className="h-4 w-4" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setPendingDelete(true)} className="text-destructive">
-                  <Trash2 className="h-4 w-4 mr-2" /> Arsipkan
-                </DropdownMenuItem>
+                <WorkflowSecondaryMenuItems
+                  docID={docQuery.data.id}
+                  currentStatus={docQuery.data.status as DocumentStatus}
+                />
+                {canDelete(roles, docQuery.data?.created_by, user?.id) && (
+                  <DropdownMenuItem onSelect={() => setPendingDelete(true)} className="text-destructive">
+                    <Trash2 className="h-4 w-4 mr-2" /> Arsipkan
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

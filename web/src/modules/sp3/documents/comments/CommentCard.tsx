@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Comment, JsonDoc } from './types';
 import { CommentComposer } from './CommentComposer';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -24,7 +25,9 @@ export function CommentCard({
   variant = 'rail',
 }: Props) {
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const mine = comment.author_id === currentUserId;
+  const isReply = comment.parent_id != null;
   const replyCount = comment.replies?.length ?? 0;
   const widthClass = variant === 'rail' ? 'w-72' : 'w-full';
   const testId = variant === 'rail' ? 'comment-margin-card' : 'comment-sidebar-item';
@@ -54,7 +57,7 @@ export function CommentCard({
       <header className="flex items-center justify-between">
         <div className="text-sm font-medium">{comment.author_username}</div>
         <div className="flex items-center gap-1">
-          {canWrite && (
+          {canWrite && !comment.deleted_at && (
             <button
               type="button"
               onClick={onResolveToggle}
@@ -88,7 +91,7 @@ export function CommentCard({
         </div>
       ))}
 
-      {canWrite && !editing && (
+      {canWrite && !editing && !comment.deleted_at && (
         <CommentComposer
           workspaceId={workspaceId}
           placeholder="Balas… ketik @ untuk mention"
@@ -96,12 +99,24 @@ export function CommentCard({
         />
       )}
 
-      {mine && !editing && (
+      {mine && !editing && !comment.deleted_at && (
         <div className="flex gap-2 text-xs text-muted-foreground">
           <button type="button" onClick={() => setEditing(true)} className="hover:text-foreground">Edit</button>
-          <button type="button" onClick={onDelete} className="hover:text-destructive">Hapus</button>
+          <button type="button" onClick={() => setConfirmDelete(true)} className="hover:text-destructive">Hapus</button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Hapus komentar?"
+        description={isReply
+          ? 'Balasan ini akan ditandai sebagai dihapus dan tidak bisa dikembalikan.'
+          : 'Komentar ini akan ditandai sebagai dihapus.'}
+        confirmLabel="Hapus"
+        destructive
+        onConfirm={() => { onDelete(); setConfirmDelete(false); }}
+      />
     </div>
   );
 }

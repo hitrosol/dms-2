@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/ui/button';
+import { DropdownMenuItem } from '@/ui/dropdown-menu';
 import { useWorkflowTransitions } from './useWorkflowTransitions';
 import { TransitionDialog } from './TransitionDialog';
 import type { DocumentStatus, WorkflowTransition } from './types';
@@ -9,39 +10,34 @@ interface Props {
   currentStatus: DocumentStatus;
 }
 
+function isPrimary(t: WorkflowTransition) {
+  return t.to === 'in_review' || t.to === 'pending_approval' || t.to === 'approved';
+}
+
+/**
+ * WorkflowActions renders only the *primary* transition (Submit/Approve/Publish)
+ * as a header button. Non-primary transitions like "Revisi (Siklus baru)" live
+ * in the page-level kebab via {@link WorkflowSecondaryMenuItems}.
+ */
 export function WorkflowActions({ docID, currentStatus }: Props) {
   const { data, isLoading } = useWorkflowTransitions(docID);
   const [openFor, setOpenFor] = useState<WorkflowTransition | null>(null);
 
   if (isLoading) return <div className="text-xs text-muted-foreground">Memuat aksi…</div>;
-  if (!data || data.available.length === 0) return null;
+  if (!data) return null;
 
-  const primary = data.available.find(
-    (t) => t.to === 'in_review' || t.to === 'pending_approval' || t.to === 'approved',
-  );
-  const others = data.available.filter((t) => t !== primary);
+  const primary = data.available.find(isPrimary);
+  if (!primary) return null;
 
   return (
     <div className="flex items-center gap-1">
-      {others.map((t) => (
-        <Button
-          key={t.to}
-          variant="outline"
-          size="sm"
-          onClick={() => setOpenFor(t)}
-        >
-          {t.label}
-        </Button>
-      ))}
-      {primary && (
-        <Button
-          variant="default"
-          size="sm"
-          onClick={() => setOpenFor(primary)}
-        >
-          {primary.label}
-        </Button>
-      )}
+      <Button
+        variant="default"
+        size="sm"
+        onClick={() => setOpenFor(primary)}
+      >
+        {primary.label}
+      </Button>
       {openFor && (
         <TransitionDialog
           docID={docID}
@@ -52,5 +48,49 @@ export function WorkflowActions({ docID, currentStatus }: Props) {
         />
       )}
     </div>
+  );
+}
+
+interface SecondaryProps {
+  docID: number;
+  currentStatus: DocumentStatus;
+}
+
+/**
+ * WorkflowSecondaryMenuItems returns one DropdownMenuItem per non-primary
+ * workflow transition. Designed to be embedded in the page-level kebab menu
+ * alongside other items (e.g., Arsipkan).
+ */
+export function WorkflowSecondaryMenuItems({ docID, currentStatus }: SecondaryProps) {
+  const { data } = useWorkflowTransitions(docID);
+  const [openFor, setOpenFor] = useState<WorkflowTransition | null>(null);
+
+  if (!data) return null;
+  const secondary = data.available.filter((t) => !isPrimary(t));
+  if (secondary.length === 0) return null;
+
+  return (
+    <>
+      {secondary.map((t) => (
+        <DropdownMenuItem
+          key={t.to}
+          onSelect={(e) => {
+            e.preventDefault();
+            setOpenFor(t);
+          }}
+        >
+          {t.label}
+        </DropdownMenuItem>
+      ))}
+      {openFor && (
+        <TransitionDialog
+          docID={docID}
+          currentStatus={currentStatus}
+          transition={openFor}
+          open={!!openFor}
+          onClose={() => setOpenFor(null)}
+        />
+      )}
+    </>
   );
 }
