@@ -140,6 +140,14 @@ Unlocks downstream features F13 (ack), F14 (extended audit), F15 (workflow email
   - `AckButton` — prominent CTA at the bottom of the user-biasa published view; turns into a confirmation banner with timestamp + Batalkan once acked.
   - `AckPanel` — side sheet opened from the chip. Biasa users see only the acknowledged list; owners (drafter/reviewer/approver/admin_sp3) get three tabs — Sudah (with timestamps), Belum, and Per-versi (chronological with rolled-up counts, latest highlighted).
 
+## Document templates (F12)
+
+- Per-workspace template library plus three built-in **system templates** (`SOP Skeleton`, `Kebijakan Skeleton`, `Juknis Skeleton`) seeded via `go run ./cmd/seed-sp3-templates`. System rows have `workspace_id IS NULL` and are immutable through the app — only the seed command can update them.
+- Workspace templates are CRUD-able by `drafter`/`reviewer`/`approver`/`admin_sp3`. Any workspace member can list and use them. System templates appear in every workspace's listing alongside its own.
+- "Dokumen Baru" dialog is a 2-step flow: pick type + title → pick template (or "Dokumen Kosong"). On create the doc page applies the chosen `body_json` once via `editor.commands.setContent(...)`; y-prosemirror translates that into Yjs ops so the template propagates to all peers.
+- Gallery at `/sp3/workspaces/{id}/templates` (sidebar workspace menu → **Template**) — type filter chips, search, "+ Template Baru" creates a workspace template and opens it in a single-user editor (`EditorChrome`). System cards open in a read-only preview dialog.
+- REST: `GET/POST /api/v1/sp3/workspace/{wsID}/template`, `GET/PATCH/DELETE /api/v1/sp3/workspace/{wsID}/template/{tplID}`. Body validation rejects empty `body_json` or root-type ≠ `"doc"`. `type` ∈ {`kebijakan`, `sop`, `juknis`}.
+
 ## Comments — margin layout + @mention (F7, refreshed)
 
 Comments now live in a right-margin rail beside the text they reference (Google-Docs style). Click the comment toolbar icon to open a sidebar with the full list — filterable by status (`Semua` / `Open` / `Resolved`) and `Untuk saya` (mentions of the current user). Comments whose anchored text is deleted appear in the sidebar's **Original Content Deleted** section. Resolved comments disappear from the margin but remain in the sidebar.
