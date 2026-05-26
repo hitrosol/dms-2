@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import { Landing, Home, Settings, WorkspaceNew } from './workspaces/route';
 import { DocumentPageCollab } from './documents/DocumentPageCollab';
+import { TemplateGalleryPage } from './documents/templates/TemplateGalleryPage';
 
 export default function Sp3Module() {
   return (
@@ -9,6 +10,7 @@ export default function Sp3Module() {
       <Route path="workspaces/new" element={<WorkspaceNew />} />
       <Route path="workspaces/:id" element={<Home />} />
       <Route path="workspaces/:id/settings" element={<Settings />} />
+      <Route path="workspaces/:id/templates" element={<TemplateGalleryPage />} />
       <Route path="workspaces/:id/doc/:docId" element={<DocumentPageCollab />} />
     </Routes>
   );
