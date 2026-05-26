@@ -89,9 +89,10 @@ export function makeMentionSuggestion(workspaceIdProvider: () => number) {
             },
             editor: props.editor,
           });
-          if (!props.clientRect) return;
           popup = tippy(document.body, {
-            getReferenceClientRect: props.clientRect as () => DOMRect,
+            getReferenceClientRect: props.clientRect
+              ? () => props.clientRect!() ?? new DOMRect()
+              : null,
             appendTo: () => document.body,
             content: component.element,
             showOnCreate: true,
