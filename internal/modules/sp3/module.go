@@ -18,6 +18,7 @@ import (
 	"dms-2/internal/modules/core/session"
 	"dms-2/internal/modules/core/user"
 	"dms-2/internal/modules/sp3/ack"
+	"dms-2/internal/modules/sp3/analytics"
 	"dms-2/internal/modules/sp3/audit"
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
@@ -215,6 +216,45 @@ func (a auditAuthzAdapter) DocWorkspace(ctx context.Context, docID int64) (int64
 	return doc.WorkspaceID, nil
 }
 
+// analyticsAuthzAdapter satisfies analytics.Authorizer using workspace.Service.
+type analyticsAuthzAdapter struct{ ws *workspace.Service }
+
+func (a analyticsAuthzAdapter) HasAnyRole(ctx context.Context, ws, uid int64, roles []string) (bool, error) {
+	res, err := a.ws.ResolveUserRoles(ctx, ws, uid)
+	if err != nil {
+		return false, err
+	}
+	for _, want := range roles {
+		for _, have := range res.Roles {
+			if want == have {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (a analyticsAuthzAdapter) AdminWorkspaces(ctx context.Context, uid int64) ([]int64, error) {
+	all, err := a.ws.ListForUser(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, w := range all {
+		res, err := a.ws.ResolveUserRoles(ctx, w.ID, uid)
+		if err != nil {
+			continue
+		}
+		for _, r := range res.Roles {
+			if r == "admin_sp3" {
+				out = append(out, w.ID)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 // ackAuditLogger adapts audit.Service → ack.AuditLogger.
 type ackAuditLogger struct{ svc *audit.Service }
 
@@ -369,6 +409,13 @@ func (m *Module) MountRoutes(r chi.Router) {
 		auditRepo := audit.NewRepository(m.deps.DB)
 		auditHandler := audit.NewHandler(auditRepo, auditAuthzAdapter{ws: m.wsSvc, docRepo: m.docRepo})
 		auditHandler.Mount(r)
+
+		// Analytics endpoints:
+		//   GET /sp3/analytics/...
+		analyticsRepo := analytics.NewRepository(m.deps.DB)
+		analyticsSvc := analytics.NewService(analyticsRepo, analyticsAuthzAdapter{ws: m.wsSvc})
+		analyticsHandler := analytics.NewHandler(analyticsSvc)
+		analyticsHandler.Mount(r)
 	})
 }
 
