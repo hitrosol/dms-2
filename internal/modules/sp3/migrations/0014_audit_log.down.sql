@@ -1,0 +1,3 @@
+BEGIN;
+DROP TABLE IF EXISTS sp3_audit_log;
+COMMIT;
