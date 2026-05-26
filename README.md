@@ -163,6 +163,30 @@ The same outbox (`sp3_email_outbox`) + worker also serves future workflow emails
 | `EMAIL_COALESCE_WINDOW_SEC` | `60` | Coalesce window before sending — also acts as a min-delay before any email leaves. |
 | `MENTION_DEBOUNCE_MS` | `15000` | Sidecar debounce before propagating doc-body mention diffs to Go. Also listed in [Sidecar tuning](#sidecar-tuning-optional). |
 
+## Workflow email notifications (F15)
+
+When a document moves through the workflow, SP3 emails the next-step
+stakeholders automatically. Reuses the same outbox + worker as @mention emails
+— set `SMTP_HOST` to enable real delivery.
+
+| Transition | Recipients |
+|---|---|
+| Draft → In Review | All reviewers in the workspace |
+| In Review → Pending Approval | All approvers |
+| Pending Approval → Approved | Drafter + all reviewers + all approvers |
+| In Review → Draft (reject) | Drafter |
+| Pending Approval → In Review (reject) | All reviewers |
+
+The actor (user who clicked the transition button) is always excluded from
+recipients. Notifications fire asynchronously after the transition commits;
+errors are logged but never block the transition response.
+
+### Tunable env
+
+| Var | Default | What it does |
+|---|---|---|
+| `APP_BASE_URL` | `http://localhost:5173` | Base URL used in email links (`{base}/sp3/workspaces/{ws}/doc/{id}`). |
+
 ## Tests
 
 ```powershell
