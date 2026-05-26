@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { ChevronLeft, MessageSquare, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ChevronLeft, History, MessageSquare, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
@@ -34,6 +34,7 @@ import { WorkflowStatusBadge } from './workflow/WorkflowStatusBadge';
 import { WorkflowActions, WorkflowSecondaryMenuItems } from './workflow/WorkflowActions';
 import { WorkflowLockBanner } from './workflow/WorkflowLockBanner';
 import type { DocumentStatus } from './workflow/types';
+import { DocAuditPanel } from '../audit/DocAuditPanel';
 
 const TYPE_LABEL: Record<string, string> = {
   kebijakan: 'Kebijakan',
@@ -89,6 +90,7 @@ export function DocumentPageCollab() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
   const [composing, setComposing] = useState<{
     anchorId: string;
     anchorQuote: string;
@@ -306,6 +308,15 @@ export function DocumentPageCollab() {
           >
             <MessageSquare className="h-4 w-4" />
           </Button>
+          <Button
+            variant={auditOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            onClick={() => setAuditOpen((v) => !v)}
+            title={auditOpen ? 'Tutup riwayat' : 'Buka riwayat'}
+            aria-label="Toggle riwayat dokumen"
+          >
+            <History className="h-4 w-4" />
+          </Button>
           <SnapshotMenu docId={documentId} canWrite={writable} />
           {(writable || canDelete(roles, docQuery.data?.created_by, user?.id)) && docQuery.data && (
             <DropdownMenu>
@@ -370,7 +381,7 @@ export function DocumentPageCollab() {
             lockedByStatus={isStatusLocked}
           />
         </Card>
-        {!commentsOpen && (
+        {!commentsOpen && !auditOpen && (
           <CommentMarginRail
             docId={documentId}
             workspaceId={workspaceId}
@@ -391,6 +402,10 @@ export function DocumentPageCollab() {
             onClose={() => setCommentsOpen(false)}
             onSelectAnchor={handleSelectAnchor}
           />
+        )}
+
+        {auditOpen && (
+          <DocAuditPanel docId={documentId} onClose={() => setAuditOpen(false)} />
         )}
       </div>
 
