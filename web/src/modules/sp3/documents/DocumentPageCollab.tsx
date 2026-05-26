@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
 import { createComment } from '@/api/sp3-comment';
+import type { JsonDoc } from './comments/types';
 import { CommentsPanel } from './comments/CommentsPanel';
 import { InlineCommentComposer } from './comments/InlineCommentComposer';
 import { useCommentsSync } from './comments/useCommentsSync';
@@ -79,7 +80,7 @@ export function DocumentPageCollab() {
   const { notify } = useCommentsSync(awareness, documentId);
 
   const postComment = useMutation({
-    mutationFn: (input: { anchor_id: string; anchor_quote: string; body: string }) =>
+    mutationFn: (input: { anchor_id: string; anchor_quote: string; body_json: JsonDoc }) =>
       createComment(documentId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['sp3-comments', documentId] });
@@ -109,10 +110,14 @@ export function DocumentPageCollab() {
 
   const handleComposerSubmit = useCallback((body: string) => {
     if (!composing) return;
+    const body_json: JsonDoc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: body }] }],
+    };
     postComment.mutate({
       anchor_id: composing.anchorId,
       anchor_quote: composing.anchorQuote,
-      body,
+      body_json,
     });
     setComposing(null);
   }, [composing, postComment]);

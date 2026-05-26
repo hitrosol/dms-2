@@ -10,6 +10,20 @@ export interface Reaction {
   users: ReactionUser[];
 }
 
+// ProseMirror JSON shapes (minimal — TipTap can produce many node types; we
+// only model what we directly inspect or build).
+export interface JsonNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: JsonNode[];
+  text?: string;
+}
+
+export interface JsonDoc {
+  type: 'doc';
+  content?: JsonNode[];
+}
+
 export interface Comment {
   id: number;
   document_id: number;
@@ -18,7 +32,8 @@ export interface Comment {
   anchor_quote: string | null;
   author_id: number;
   author_username: string;
-  body: string;
+  body_json: JsonDoc;
+  body_text: string;
   resolved_at: string | null;
   resolved_by: number | null;
   edited_at: string | null;
@@ -35,10 +50,10 @@ export interface CreateCommentInput {
   anchor_id?: string;
   anchor_quote?: string;
   parent_id?: number;
-  body: string;
+  body_json: JsonDoc;
 }
 
 export interface UpdateCommentInput {
-  body?: string;
+  body_json?: JsonDoc;
   resolved?: boolean;
 }

@@ -7,7 +7,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { listComments, createComment, updateComment, deleteComment, toggleReaction } from '@/api/sp3-comment';
-import type { Comment } from './types';
+import type { Comment, JsonDoc } from './types';
 import { ALLOWED_EMOJIS } from './types';
 import { X, Check, Undo2, MoreVertical, Pencil, Trash2, SmilePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -43,11 +43,11 @@ export function CommentsPanel({ open, onClose, docId, currentUserId, canWrite, o
   });
 
   const post = useMutation({
-    mutationFn: (input: { parent_id: number; body: string }) => createComment(docId, input),
+    mutationFn: (input: { parent_id: number; body_json: import('./types').JsonDoc }) => createComment(docId, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-comments', docId] }),
   });
   const setBody = useMutation({
-    mutationFn: ({ cid, body }: { cid: number; body: string }) => updateComment(cid, { body }),
+    mutationFn: ({ cid, body_json }: { cid: number; body_json: import('./types').JsonDoc }) => updateComment(cid, { body_json }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sp3-comments', docId] }),
   });
   const setResolved = useMutation({
@@ -126,8 +126,8 @@ interface ThreadProps {
   canWrite: boolean;
   onSelectAnchor?: (anchorId: string) => void;
   isAnchorAlive?: (anchorId: string) => boolean;
-  post: UseMutationResult<Comment, Error, { parent_id: number; body: string }>;
-  setBody: UseMutationResult<Comment, Error, { cid: number; body: string }>;
+  post: UseMutationResult<Comment, Error, { parent_id: number; body_json: JsonDoc }>;
+  setBody: UseMutationResult<Comment, Error, { cid: number; body_json: JsonDoc }>;
   setResolved: UseMutationResult<Comment, Error, { cid: number; resolved: boolean }>;
   del: UseMutationResult<void, Error, number>;
   react: UseMutationResult<{ added: boolean }, Error, { cid: number; emoji: string }>;
@@ -140,7 +140,11 @@ function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, pos
   const submitReply = () => {
     const v = reply.trim();
     if (!v) return;
-    post.mutate({ parent_id: c.id, body: v });
+    const body_json: JsonDoc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: v }] }],
+    };
+    post.mutate({ parent_id: c.id, body_json });
     setReply('');
   };
 
@@ -210,17 +214,25 @@ function Thread({ c, currentUserId, canWrite, onSelectAnchor, isAnchorAlive, pos
 function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
   row: Comment;
   currentUserId: number;
-  setBody: UseMutationResult<Comment, Error, { cid: number; body: string }>;
+  setBody: UseMutationResult<Comment, Error, { cid: number; body_json: JsonDoc }>;
   del: UseMutationResult<void, Error, number>;
   react: UseMutationResult<{ added: boolean }, Error, { cid: number; emoji: string }>;
   /** Rendered next to the kebab — used for the top-level resolve toggle. */
   headerAction?: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(row.body);
+  const [draft, setDraft] = useState(row.body_text);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const mine = row.author_id === currentUserId;
   const deleted = row.deleted_at != null;
+
+  const submitEdit = (v: string) => {
+    const body_json: JsonDoc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: v }] }],
+    };
+    setBody.mutate({ cid: row.id, body_json });
+  };
 
   if (editing) {
     return (
@@ -236,15 +248,15 @@ function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {
               const v = draft.trim();
-              if (v && v !== row.body) setBody.mutate({ cid: row.id, body: v });
+              if (v && v !== row.body_text) submitEdit(v);
               setEditing(false);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') { setEditing(false); setDraft(row.body); }
+              if (e.key === 'Escape') { setEditing(false); setDraft(row.body_text); }
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 const v = draft.trim();
-                if (v) setBody.mutate({ cid: row.id, body: v });
+                if (v) submitEdit(v);
                 setEditing(false);
               }
             }}
@@ -264,7 +276,7 @@ function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
           {row.author_username} · {ts(row.created_at)}{row.edited_at && ' · diedit'}
         </div>
         <div className={cn('text-sm whitespace-pre-wrap break-words', deleted && 'italic text-muted-foreground')}>
-          {row.body}
+          {row.body_text}
         </div>
         {!deleted && (
           <ReactionsRow row={row} react={react} />
@@ -284,7 +296,7 @@ function CommentRow({ row, currentUserId, setBody, del, react, headerAction }: {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => { setDraft(row.body); setEditing(true); }}>
+              <DropdownMenuItem onSelect={() => { setDraft(row.body_text); setEditing(true); }}>
                 <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-destructive focus:text-destructive">

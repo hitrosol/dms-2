@@ -142,3 +142,17 @@
   background-color: rgba(148, 163, 184, 0.18);  /* slate-400 / 18% */
   border-bottom: none;
 }
+
+.sp3-mention {
+  background: rgb(219 234 254);
+  color: rgb(29 78 216);
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dark .sp3-mention {
+  background: rgb(30 58 138 / 0.4);
+  color: rgb(147 197 253);
+}
