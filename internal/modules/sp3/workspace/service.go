@@ -16,6 +16,7 @@ var (
 	ErrInvalidRole          = errors.New("invalid role")
 	ErrInvalidPrincipalType = errors.New("invalid principal_type")
 	ErrUserNotMember        = errors.New("user is not a workspace member")
+	ErrForbidden            = errors.New("workspace: forbidden")
 )
 
 var validRoles = map[string]bool{
@@ -166,12 +167,17 @@ func (s *Service) WorkspaceExists(ctx context.Context, id int64) (bool, error) {
 }
 
 // ListMentionable returns workspace members for the @mention picker. Caller
-// must be a member of the workspace.
+// must be a member of the workspace. The caller is excluded from results (you
+// don't @mention yourself). Returns ErrForbidden if caller is not a member.
 func (s *Service) ListMentionable(ctx context.Context, workspaceID, callerUserID int64, q string) ([]MentionableMember, error) {
-	if _, err := s.ResolveUserRoles(ctx, workspaceID, callerUserID); err != nil {
+	isMember, err := s.repo.IsMember(ctx, workspaceID, callerUserID)
+	if err != nil {
 		return nil, err
 	}
-	return s.repo.ListMentionableMembers(ctx, workspaceID, q, 8)
+	if !isMember {
+		return nil, ErrForbidden
+	}
+	return s.repo.ListMentionableMembers(ctx, workspaceID, q, callerUserID, 8)
 }
 
 // IsWorkspaceMember is a thin wrapper for callers (like comment service /

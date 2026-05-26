@@ -345,6 +345,10 @@ func (h *Handler) listMentionable(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query().Get("q")
 	out, err := h.svc.ListMentionable(r.Context(), wsID, uid, q)
+	if errors.Is(err, ErrForbidden) {
+		apierror.Write(w, r, apierror.Forbidden("not a workspace member"))
+		return
+	}
 	if err != nil {
 		apierror.Write(w, r, err)
 		return

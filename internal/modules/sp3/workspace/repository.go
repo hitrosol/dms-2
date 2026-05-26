@@ -236,26 +236,29 @@ func (r *Repository) IsMember(ctx context.Context, workspaceID, userID int64) (b
 }
 
 // ListMentionableMembers returns workspace members matching prefix `q`
-// (case-insensitive on username and full_name), capped at `limit`. Used by
-// the @mention suggestion popup.
+// (prefix match on username and full_name, case-insensitive), capped at
+// `limit`. Used by the @mention suggestion popup.
 //
-// q may be empty (returns top `limit` members by username). full_name is
-// sourced from core_partner.name (the person partner linked to core_user).
-func (r *Repository) ListMentionableMembers(ctx context.Context, workspaceID int64, q string, limit int) ([]MentionableMember, error) {
+// q may be empty (returns top `limit` members by username, alphabetically).
+// full_name is sourced from core_partner.name (the person partner linked to
+// core_user). excludeUserID is excluded from results (typically the caller,
+// so you don't mention yourself).
+func (r *Repository) ListMentionableMembers(ctx context.Context, workspaceID int64, q string, excludeUserID int64, limit int) ([]MentionableMember, error) {
 	if limit <= 0 {
 		limit = 8
 	}
-	pat := "%" + q + "%"
+	pat := q + "%" // prefix match — typeahead semantics, also enables btree index later
 	rows, err := r.db.Query(ctx, `
 		SELECT u.id, u.username, COALESCE(p.name, '') AS full_name
 		  FROM sp3_workspace_member m
 		  JOIN core_user u   ON u.id = m.user_id
 		  LEFT JOIN core_partner p ON p.id = u.partner_id
 		 WHERE m.workspace_id = $1
+		   AND u.id <> $4
 		   AND (u.username ILIKE $2 OR COALESCE(p.name, '') ILIKE $2)
 		 ORDER BY u.username
 		 LIMIT $3`,
-		workspaceID, pat, limit)
+		workspaceID, pat, limit, excludeUserID)
 	if err != nil {
 		return nil, fmt.Errorf("list mentionable: %w", err)
 	}
