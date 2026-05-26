@@ -38,7 +38,18 @@ export function CommentMarginRail({ docId, workspaceId, currentUserId, canWrite,
     cardRefs.current.forEach((el, id) => {
       if (el) m.set(id, el.getBoundingClientRect().height);
     });
-    setHeights(m);
+    setHeights((prev) => {
+      // Value-equality check: avoid new map reference if measurements unchanged.
+      // Prevents useCommentPositions from re-running unnecessarily.
+      if (prev.size === m.size) {
+        let same = true;
+        for (const [k, v] of m) {
+          if (prev.get(k) !== v) { same = false; break; }
+        }
+        if (same) return prev;
+      }
+      return m;
+    });
   }, [active.length, activeId]);
 
   const positions = useCommentPositions(editor, railRef.current, heights);
