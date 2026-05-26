@@ -108,12 +108,8 @@ export function DocumentPageCollab() {
     });
   }, [editor]);
 
-  const handleComposerSubmit = useCallback((body: string) => {
+  const handleComposerSubmit = useCallback((body_json: JsonDoc) => {
     if (!composing) return;
-    const body_json: JsonDoc = {
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: body }] }],
-    };
     postComment.mutate({
       anchor_id: composing.anchorId,
       anchor_quote: composing.anchorQuote,
@@ -342,6 +338,7 @@ export function DocumentPageCollab() {
             key={reloadKey}
             docId={documentId}
             currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
+            workspaceId={workspaceId}
             onCollabStatus={setCollabStatus}
             onEditorReady={setEditor}
             onAddComment={handleAddComment}
@@ -378,6 +375,7 @@ export function DocumentPageCollab() {
           position={composing.position}
           authorName={user?.username ?? 'Pengguna'}
           authorColor={userColor(user?.id ?? 0)}
+          workspaceId={workspaceId}
           onSubmit={handleComposerSubmit}
           onCancel={handleComposerCancel}
         />

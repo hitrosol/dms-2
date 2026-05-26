@@ -11,6 +11,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import Placeholder from '@tiptap/extension-placeholder';
 import { SlashCommand } from './SlashCommand';
 import { CommentMark } from '../comments/CommentMark';
+import { configureSP3Mention } from '../comments/MentionExtension';
 import { DiagramNode } from './diagram/DiagramNode';
 import { CollabBridge } from './diagram/collabBridge';
 import { PDFNode } from './pdf/PDFNode';
@@ -61,6 +62,7 @@ export function collabExtensions(opts: {
   doc: YDoc;
   provider: HocuspocusProvider;
   user: { id: number; name: string; color: string };
+  workspaceId: number;
 }) {
   return [
     StarterKit.configure({
@@ -97,6 +99,7 @@ export function collabExtensions(opts: {
     Collaboration.configure({ document: opts.doc }),
     CollaborationCursor.configure({ provider: opts.provider, user: opts.user }),
     CollabBridge.configure({ provider: opts.provider }),
+    configureSP3Mention(() => opts.workspaceId),
   ];
 }
 

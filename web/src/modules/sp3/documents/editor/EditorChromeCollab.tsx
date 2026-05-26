@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 interface Props {
   docId: number;
   currentUser: { id: number; name: string };
+  workspaceId: number;
   className?: string;
   topSlot?: ReactNode;
   /** Invoked when user clicks the Comment button in the selection bubble toolbar. */
@@ -22,7 +23,7 @@ interface Props {
   lockedByStatus?: boolean;
 }
 
-export function EditorChromeCollab({ docId, currentUser, className, topSlot, onAddComment, onEditorReady, onCollabStatus, lockedByStatus }: Props) {
+export function EditorChromeCollab({ docId, currentUser, workspaceId, className, topSlot, onAddComment, onEditorReady, onCollabStatus, lockedByStatus }: Props) {
   const collab = useCollabDoc(docId);
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export function EditorChromeCollab({ docId, currentUser, className, topSlot, onA
       provider={collab.provider}
       editable={collab.mode === 'editor' && !lockedByStatus}
       currentUser={currentUser}
+      workspaceId={workspaceId}
       className={className}
       topSlot={topSlot}
       onAddComment={onAddComment}
@@ -55,13 +57,14 @@ interface ReadyProps {
   provider: HocuspocusProvider;
   editable: boolean;
   currentUser: { id: number; name: string };
+  workspaceId: number;
   className?: string;
   topSlot?: ReactNode;
   onAddComment?: () => void;
   onEditorReady?: (editor: Editor) => void;
 }
 
-function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot, onAddComment, onEditorReady }: ReadyProps) {
+function ReadyEditor({ doc, provider, editable, currentUser, workspaceId, className, topSlot, onAddComment, onEditorReady }: ReadyProps) {
   const editorRef = useRef<Editor | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -75,6 +78,7 @@ function ReadyEditor({ doc, provider, editable, currentUser, className, topSlot,
         doc,
         provider,
         user: { id: currentUser.id, name: currentUser.name, color: userColor },
+        workspaceId,
       }),
       editable,
       immediatelyRender: false,

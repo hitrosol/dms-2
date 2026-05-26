@@ -1,24 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { CommentComposer } from './CommentComposer';
+import type { JsonDoc } from './types';
 
 interface Props {
   /** Viewport-relative coords; the popover is `position: fixed`. */
   position: { top: number; left: number };
   authorName: string;
   authorColor: string;
-  onSubmit: (body: string) => void;
+  workspaceId: number;
+  onSubmit: (body: JsonDoc) => void;
   onCancel: () => void;
 }
 
 // Notion-style inline composer: shows up anchored to the selection right after
 // the user clicks the Comment button in the bubble toolbar. Avatar + name on
-// top, multi-line textarea, send button at the bottom. Enter submits,
-// Shift+Enter inserts a newline, Esc or click-outside cancels.
-export function InlineCommentComposer({ position, authorName, authorColor, onSubmit, onCancel }: Props) {
-  const [body, setBody] = useState('');
+// top, mini-TipTap editor with mention support, send button at the bottom.
+// Cmd/Ctrl+Enter submits, Esc or click-outside cancels.
+export function InlineCommentComposer({ position, authorName, authorColor, workspaceId, onSubmit, onCancel }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => { textRef.current?.focus(); }, []);
 
   useEffect(() => {
     // Defer one tick so the click that opened us doesn't immediately close it.
@@ -31,12 +30,6 @@ export function InlineCommentComposer({ position, authorName, authorColor, onSub
       document.removeEventListener('mousedown', handler);
     };
   }, [onCancel]);
-
-  const submit = () => {
-    const v = body.trim();
-    if (!v) return;
-    onSubmit(v);
-  };
 
   return (
     <div
@@ -53,24 +46,12 @@ export function InlineCommentComposer({ position, authorName, authorColor, onSub
         </span>
         <span className="text-sm font-medium truncate">{authorName}</span>
       </div>
-      <textarea
-        ref={textRef}
-        value={body}
-        onChange={(e) => {
-          setBody(e.target.value);
-          // Auto-grow: reset height then match content. Single row by default;
-          // Shift+Enter expands.
-          const el = e.target as HTMLTextAreaElement;
-          el.style.height = 'auto';
-          el.style.height = `${el.scrollHeight}px`;
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
-          else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
-        }}
-        placeholder="Tulis komentar… (Enter kirim, Shift+Enter baris baru)"
-        rows={1}
-        className="w-full text-sm bg-transparent border-0 outline-none resize-none placeholder:text-muted-foreground/60 leading-snug"
+      <CommentComposer
+        workspaceId={workspaceId}
+        autoFocus
+        onSubmit={onSubmit}
+        onCancel={onCancel}
+        placeholder="Tulis komentar… ketik @ untuk mention"
       />
     </div>
   );
