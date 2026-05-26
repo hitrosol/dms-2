@@ -167,6 +167,23 @@ REST: `GET /api/v1/sp3/audit?workspace_id=&document_id=&actor_user_id=&action=&a
 - **Global admin**: sidebar bawah "Audit Global" → `/sp3/audit`
 - **Aktivitas saya**: UserMenu → "Aktivitas saya" → `/sp3/me/audit`
 
+## Analytics dashboard (F16)
+
+Dashboard ringkas dari data yang sudah ada — tidak ada instrumentasi baru, hanya agregasi SQL atas `sp3_document`, `sp3_document_snapshot`, `sp3_acknowledgement`, dan `sp3_audit_log`.
+
+REST: `GET /api/v1/sp3/analytics/summary?workspace_id=&from=&to=`. Default time window: trailing 30 hari. Permission gated:
+
+| Filter | Allowed if |
+|---|---|
+| `workspace_id` set | caller has drafter/reviewer/approver/admin_sp3 in workspace |
+| No workspace_id (global) | caller is admin_sp3 in at least one workspace (auto-narrows to admin workspaces) |
+
+2 UI surface:
+- **Per-workspace**: sidebar workspace menu → "Analytics" → `/sp3/workspaces/:id/analytics`
+- **Global admin**: sidebar bawah "Analytics Global" → `/sp3/analytics`
+
+Metric yang ditampilkan: count by type/status, ack pending total, avg waktu draft → approved, approved per day, top approver, top kontributor, top pending ack, breakdown aktivitas per kategori, dan (global only) ack rate per workspace. Charts via recharts.
+
 ## Comments — margin layout + @mention (F7, refreshed)
 
 Comments now live in a right-margin rail beside the text they reference (Google-Docs style). Click the comment toolbar icon to open a sidebar with the full list — filterable by status (`Semua` / `Open` / `Resolved`) and `Untuk saya` (mentions of the current user). Comments whose anchored text is deleted appear in the sidebar's **Original Content Deleted** section. Resolved comments disappear from the margin but remain in the sidebar.

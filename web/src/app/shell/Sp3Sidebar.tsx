@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown, ChevronRight, Star, MoreHorizontal, Plus,
   Settings as SettingsIcon, Edit as EditIcon, Trash2,
-  Star as StarIcon, FileText, ScrollText,
+  Star as StarIcon, FileText, ScrollText, BarChart3,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../auth/AuthContext';
@@ -207,6 +207,14 @@ export function Sp3Sidebar() {
 
         <div className="px-4 mt-2">
           <Button asChild variant="ghost" size="sm" className="w-full justify-start">
+            <Link to="/sp3/analytics">
+              <BarChart3 className="w-4 h-4 mr-2" /> Analytics Global
+            </Link>
+          </Button>
+        </div>
+
+        <div className="px-4 mt-2">
+          <Button asChild variant="ghost" size="sm" className="w-full justify-start">
             <Link to="/sp3/audit">
               <ScrollText className="w-4 h-4 mr-2" /> Audit Global
             </Link>
@@ -360,6 +368,9 @@ function WorkspaceRow({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => nav(`/sp3/workspaces/${ws.id}/audit`)}>
               <ScrollText className="w-4 h-4 mr-2" /> Audit
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => nav(`/sp3/workspaces/${ws.id}/analytics`)}>
+              <BarChart3 className="w-4 h-4 mr-2" /> Analytics
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
