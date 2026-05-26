@@ -82,3 +82,19 @@ func TestExtractSnippet_Truncates(t *testing.T) {
 		t.Fatalf("snippet=%q", s)
 	}
 }
+
+func TestExtract_MalformedMention(t *testing.T) {
+	body := `{"type":"doc","content":[{"type":"paragraph","content":[
+	  {"type":"mention","attrs":{"user_id":"abc","label":"x"}},
+	  {"type":"mention","attrs":{"user_id":0}},
+	  {"type":"mention","attrs":{"label":"noid"}},
+	  {"type":"mention"}
+	]}]}`
+	ids, err := ExtractMentionedUserIDs([]byte(body))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("expected 0 IDs from all-malformed input, got %v", ids)
+	}
+}
