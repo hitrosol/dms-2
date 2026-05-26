@@ -48,7 +48,7 @@ func TestNotifier_EndToEnd_DraftToInReview(t *testing.T) {
 		wsID, drafter).Scan(&docID))
 
 	wsRepo := workspace.NewRepository(pool)
-	wsSvc := workspace.NewService(wsRepo)
+	wsSvc := workspace.NewService(wsRepo, nil)
 	emailRepo := email.NewRepository(pool, 60*time.Second)
 	dbRes := email.NewDBResolver(pool)
 

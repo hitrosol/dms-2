@@ -46,7 +46,7 @@ func TestDocService_EmitsAuditOnCreate(t *testing.T) {
 		 VALUES ($1,'u_audit','x',false) RETURNING id`, pid).Scan(&uid))
 
 	wsRepo := workspace.NewRepository(pool)
-	wsSvc := workspace.NewService(wsRepo)
+	wsSvc := workspace.NewService(wsRepo, nil)
 	ws, err := wsSvc.Create(ctx, workspace.CreateInput{Name: "w_audit", Slug: "w-audit"})
 	require.NoError(t, err)
 

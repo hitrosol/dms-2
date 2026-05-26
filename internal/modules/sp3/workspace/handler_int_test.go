@@ -46,7 +46,7 @@ func TestHandler_CreateAndGet(t *testing.T) {
 	uid := seedUser(t, pool, "Admin", "admin")
 
 	repo := workspace.NewRepository(pool)
-	svc := workspace.NewService(repo)
+	svc := workspace.NewService(repo, nil)
 	h := workspace.NewHandler(svc)
 
 	r := chi.NewRouter()
@@ -151,7 +151,7 @@ func TestHandler_GrantRole_invalidRoleReturns400(t *testing.T) {
 	uid := seedUser(t, pool, "Owner", "owner")
 
 	repo := workspace.NewRepository(pool)
-	svc := workspace.NewService(repo)
+	svc := workspace.NewService(repo, nil)
 	h := workspace.NewHandler(svc)
 
 	r := chi.NewRouter()

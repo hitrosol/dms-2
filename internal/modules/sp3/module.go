@@ -73,8 +73,11 @@ func (m *Module) Settings() []modulekit.SettingDefault { return settingsCatalog 
 func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.deps = deps
 
+	// Audit infrastructure — must precede services that depend on it.
+	m.auditSvc = audit.NewService(audit.NewRepository(deps.DB), email.NewDBResolver(deps.DB))
+
 	wsRepo := workspace.NewRepository(deps.DB)
-	m.wsSvc = workspace.NewService(wsRepo)
+	m.wsSvc = workspace.NewService(wsRepo, wsAuditLogger{svc: m.auditSvc})
 
 	teamRepo := team.NewRepository(deps.DB)
 	m.teamSvc = team.NewService(teamRepo)
@@ -112,9 +115,6 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 		appBaseURL,
 	)
 
-	// Audit infrastructure — must be initialized before docSvc.
-	m.auditSvc = audit.NewService(audit.NewRepository(deps.DB), email.NewDBResolver(deps.DB))
-
 	// docSvc wired after workflowNotifier + auditSvc so the real deps are passed.
 	m.docSvc = document.NewService(m.docRepo, m.wsSvc, docCodec, m.workflowNotifier, docAuditLogger{svc: m.auditSvc})
 
@@ -132,6 +132,22 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.collabHandler.SetMentionDeps(m.wsSvc, mentionRepoAdapter{r: m.mentionRepo}, m.emailRepo)
 
 	return nil
+}
+
+// wsAuditLogger adapts audit.Service → workspace.AuditLogger.
+type wsAuditLogger struct{ svc *audit.Service }
+
+func (a wsAuditLogger) Log(ctx context.Context, e workspace.AuditEntry) {
+	a.svc.Log(ctx, audit.Entry{
+		WorkspaceID:  e.WorkspaceID,
+		DocumentID:   e.DocumentID,
+		Action:       e.Action,
+		TargetKind:   e.TargetKind,
+		TargetID:     e.TargetID,
+		Metadata:     e.Metadata,
+		Success:      e.Success,
+		ErrorMessage: e.ErrorMessage,
+	})
 }
 
 // docAuditLogger adapts audit.Service → document.AuditLogger.

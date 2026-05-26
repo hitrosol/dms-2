@@ -28,17 +28,44 @@ var validPrincipalTypes = map[string]bool{
 
 var slugRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`)
 
+// AuditLogger emits audit events. Wired by module.go to audit.Service. May be nil.
+type AuditLogger interface {
+	Log(ctx context.Context, entry AuditEntry)
+}
+
+type AuditEntry struct {
+	WorkspaceID  *int64
+	DocumentID   *int64
+	Action       string
+	TargetKind   string
+	TargetID     *int64
+	Metadata     map[string]any
+	Success      bool
+	ErrorMessage string
+}
+
 type Service struct {
 	repo     *Repository
 	validate *validator.Validate
+	auditLog AuditLogger
 }
 
-func NewService(repo *Repository) *Service {
+func NewService(repo *Repository, auditLog AuditLogger) *Service {
 	v := validator.New(validator.WithRequiredStructEnabled())
 	_ = v.RegisterValidation("alphanumdash", func(fl validator.FieldLevel) bool {
 		return slugRE.MatchString(fl.Field().String())
 	})
-	return &Service{repo: repo, validate: v}
+	return &Service{repo: repo, validate: v, auditLog: auditLog}
+}
+
+func (s *Service) emitAudit(ctx context.Context, e AuditEntry) {
+	if s.auditLog == nil {
+		return
+	}
+	if e.ErrorMessage == "" {
+		e.Success = true
+	}
+	s.auditLog.Log(ctx, e)
 }
 
 func (s *Service) Create(ctx context.Context, in CreateInput) (*Workspace, error) {
@@ -51,7 +78,16 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Workspace, error
 			return nil, fmt.Errorf("validate: %w", err)
 		}
 	}
-	return s.repo.Create(ctx, in)
+	ws, err := s.repo.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &ws.ID, Action: "workspace.create",
+		TargetKind: "workspace", TargetID: &ws.ID,
+		Metadata: map[string]any{"name": ws.Name, "slug": ws.Slug},
+	})
+	return ws, nil
 }
 
 func (s *Service) Get(ctx context.Context, id, userID int64) (*Workspace, error) {
@@ -67,11 +103,69 @@ func (s *Service) Update(ctx context.Context, id, userID int64, in UpdateInput) 
 			return nil, fmt.Errorf("validate: %w", err)
 		}
 	}
-	return s.repo.Update(ctx, id, userID, in)
+	prev, err := s.repo.Get(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.Update(ctx, id, userID, in)
+	if err != nil {
+		return nil, err
+	}
+
+	changed := []string{}
+	oldFields := map[string]any{}
+	newFields := map[string]any{}
+	if in.Name != nil && *in.Name != prev.Name {
+		changed = append(changed, "name")
+		oldFields["name"] = prev.Name
+		newFields["name"] = *in.Name
+	}
+	if in.Description != nil {
+		var prevDesc string
+		if prev.Description != nil {
+			prevDesc = *prev.Description
+		}
+		if *in.Description != prevDesc {
+			changed = append(changed, "description")
+			oldFields["description"] = prev.Description
+			newFields["description"] = *in.Description
+		}
+	}
+	if in.NumberingPattern != nil && *in.NumberingPattern != prev.NumberingPattern {
+		changed = append(changed, "numbering_pattern")
+		oldFields["numbering_pattern"] = prev.NumberingPattern
+		newFields["numbering_pattern"] = *in.NumberingPattern
+	}
+	if in.DeptCode != nil {
+		var prevDept string
+		if prev.DeptCode != nil {
+			prevDept = *prev.DeptCode
+		}
+		if *in.DeptCode != prevDept {
+			changed = append(changed, "dept_code")
+			oldFields["dept_code"] = prev.DeptCode
+			newFields["dept_code"] = *in.DeptCode
+		}
+	}
+	if len(changed) > 0 {
+		s.emitAudit(ctx, AuditEntry{
+			WorkspaceID: &id, Action: "workspace.update",
+			TargetKind: "workspace", TargetID: &id,
+			Metadata: map[string]any{"changed": changed, "old": oldFields, "new": newFields},
+		})
+	}
+	return updated, nil
 }
 
 func (s *Service) Delete(ctx context.Context, id int64) error {
-	return s.repo.Delete(ctx, id)
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &id, Action: "workspace.delete",
+		TargetKind: "workspace", TargetID: &id,
+	})
+	return nil
 }
 
 func (s *Service) ListForUser(ctx context.Context, userID int64) ([]*Workspace, error) {
@@ -107,11 +201,27 @@ func (s *Service) RemoveFavorite(ctx context.Context, workspaceID, userID int64)
 // --- Members ---
 
 func (s *Service) AddMember(ctx context.Context, workspaceID, userID int64) error {
-	return s.repo.AddMember(ctx, workspaceID, userID)
+	if err := s.repo.AddMember(ctx, workspaceID, userID); err != nil {
+		return err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &workspaceID, Action: "workspace.member.add",
+		TargetKind: "member", TargetID: &userID,
+		Metadata: map[string]any{"user_id": userID},
+	})
+	return nil
 }
 
 func (s *Service) RemoveMember(ctx context.Context, workspaceID, userID int64) error {
-	return s.repo.RemoveMember(ctx, workspaceID, userID)
+	if err := s.repo.RemoveMember(ctx, workspaceID, userID); err != nil {
+		return err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &workspaceID, Action: "workspace.member.remove",
+		TargetKind: "member", TargetID: &userID,
+		Metadata: map[string]any{"user_id": userID},
+	})
+	return nil
 }
 
 func (s *Service) ListMembers(ctx context.Context, workspaceID int64) ([]Member, error) {
@@ -137,11 +247,29 @@ func (s *Service) GrantRole(ctx context.Context, workspaceID int64,
 			return nil, ErrUserNotMember
 		}
 	}
-	return s.repo.GrantRole(ctx, workspaceID, role, principalType, principalID)
+	assignment, err := s.repo.GrantRole(ctx, workspaceID, role, principalType, principalID)
+	if err != nil {
+		return nil, err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &workspaceID, Action: "workspace.role.grant",
+		TargetKind: "role", TargetID: &assignment.ID,
+		Metadata: map[string]any{
+			"role": role, "principal_type": principalType, "principal_id": principalID,
+		},
+	})
+	return assignment, nil
 }
 
 func (s *Service) RevokeRole(ctx context.Context, id int64) error {
-	return s.repo.RevokeRole(ctx, id)
+	if err := s.repo.RevokeRole(ctx, id); err != nil {
+		return err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		Action:     "workspace.role.revoke",
+		TargetKind: "role", TargetID: &id,
+	})
+	return nil
 }
 
 func (s *Service) ListRoleAssignments(ctx context.Context, workspaceID int64) ([]RoleAssignment, error) {

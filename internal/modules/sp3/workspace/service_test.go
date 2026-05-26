@@ -11,7 +11,7 @@ import (
 // exercised by the HTTP handler integration test against a real database.
 
 func TestService_Create_rejectsInvalidInput(t *testing.T) {
-	s := NewService(nil) // repo intentionally unused; validation runs first
+	s := NewService(nil, nil) // repo intentionally unused; validation runs first
 
 	cases := []struct {
 		name string
@@ -40,7 +40,7 @@ func TestService_Create_rejectsInvalidInput(t *testing.T) {
 // confirm a mixed-case input doesn't get rejected by alphanumdash because
 // the normalization happens first.
 func TestService_Create_normalizesSlug(t *testing.T) {
-	s := NewService(nil)
+	s := NewService(nil, nil)
 	// Validation should pass; the next call panics on nil repo, which proves
 	// normalization+validation succeeded. We intercept with recover().
 	defer func() { _ = recover() }()
@@ -49,7 +49,7 @@ func TestService_Create_normalizesSlug(t *testing.T) {
 }
 
 func TestService_GrantRole_invalidRole(t *testing.T) {
-	s := NewService(nil)
+	s := NewService(nil, nil)
 	_, err := s.GrantRole(context.Background(), 1, "ghost", "user", 1)
 	if !errors.Is(err, ErrInvalidRole) {
 		t.Errorf("expected ErrInvalidRole, got %v", err)
@@ -57,7 +57,7 @@ func TestService_GrantRole_invalidRole(t *testing.T) {
 }
 
 func TestService_GrantRole_invalidPrincipalType(t *testing.T) {
-	s := NewService(nil)
+	s := NewService(nil, nil)
 	_, err := s.GrantRole(context.Background(), 1, "drafter", "alien", 1)
 	if !errors.Is(err, ErrInvalidPrincipalType) {
 		t.Errorf("expected ErrInvalidPrincipalType, got %v", err)
@@ -68,7 +68,7 @@ func TestService_GrantRole_validRolesAccepted(t *testing.T) {
 	// Just confirm all whitelisted roles pass the role check (we don't care
 	// about the repo call — the role validation happens first and rejects
 	// unknown values with ErrInvalidRole, which we check the absence of).
-	s := NewService(nil)
+	s := NewService(nil, nil)
 	defer func() { _ = recover() }() // tolerate nil-repo on member check
 	for _, role := range []string{"drafter", "reviewer", "approver", "admin_sp3", "user"} {
 		_, err := s.GrantRole(context.Background(), 1, role, "team", 1)

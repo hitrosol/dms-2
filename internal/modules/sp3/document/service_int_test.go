@@ -69,7 +69,7 @@ func setupWorkflowTest(t *testing.T) *workflowFixture {
 
 	// Wire up the real workspace.Service for role resolution.
 	wsRepo := workspace.NewRepository(pool)
-	wsSvc := workspace.NewService(wsRepo)
+	wsSvc := workspace.NewService(wsRepo, nil)
 
 	// Add all users as workspace members + grant the per-user roles.
 	for uid, role := range map[int64]string{

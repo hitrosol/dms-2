@@ -69,10 +69,10 @@ func TestCommentService_CreateListResolveSoftDelete(t *testing.T) {
 	svc := comment.NewService(
 		comment.NewRepository(pool),
 		document.NewRepository(pool),
-		workspace.NewService(workspace.NewRepository(pool)),
+		workspace.NewService(workspace.NewRepository(pool), nil),
 		noopMentionRepo{},
 		&recordingEnqueuer{},
-		workspace.NewService(workspace.NewRepository(pool)),
+		workspace.NewService(workspace.NewRepository(pool), nil),
 	)
 
 	anchorID := "11111111-2222-3333-4444-555555555555"
@@ -131,10 +131,10 @@ func TestCommentService_UserBiasaRejected(t *testing.T) {
 	svc := comment.NewService(
 		comment.NewRepository(pool),
 		document.NewRepository(pool),
-		workspace.NewService(workspace.NewRepository(pool)),
+		workspace.NewService(workspace.NewRepository(pool), nil),
 		noopMentionRepo{},
 		&recordingEnqueuer{},
-		workspace.NewService(workspace.NewRepository(pool)),
+		workspace.NewService(workspace.NewRepository(pool), nil),
 	)
 
 	anchorID := "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -187,7 +187,7 @@ func TestService_Create_ExtractsMentions(t *testing.T) {
 
 	mRepo := mention.NewRepository(pool)
 	rec := &recordingEnqueuer{}
-	wsSvc := workspace.NewService(workspace.NewRepository(pool))
+	wsSvc := workspace.NewService(workspace.NewRepository(pool), nil)
 
 	svc := comment.NewService(
 		comment.NewRepository(pool),
