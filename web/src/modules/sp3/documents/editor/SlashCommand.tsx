@@ -2,7 +2,7 @@ import { Extension, type Editor } from '@tiptap/core';
 import Suggestion from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
 import tippy, { type Instance as TippyInstance } from 'tippy.js';
-import { forwardRef, Fragment, useEffect, useImperativeHandle, useState } from 'react';
+import { forwardRef, Fragment, useEffect, useImperativeHandle, useState, type ReactElement } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
   Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, Network, FileText, type LucideIcon,
@@ -11,12 +11,16 @@ import { toast } from 'sonner';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
 import { uploadPDF } from '@/api/sp3-pdf';
 import { ApiError } from '@/api/types';
+import { TableSizePicker } from './TableSizePicker';
 
 interface SlashItem {
   title: string;
   keywords: string[];
   icon: LucideIcon;
-  command: (editor: Editor) => void;
+  command?: (editor: Editor) => void;
+  /** When set, selecting this item swaps the menu to a custom picker UI.
+   *  The picker takes care of inserting content + calling onDone to dismiss. */
+  picker?: (props: { editor: Editor; range: { from: number; to: number }; onDone: () => void }) => ReactElement;
   separator?: boolean;  // render horizontal divider ABOVE this item
 }
 
@@ -30,7 +34,20 @@ const items: SlashItem[] = [
   { title: 'Quote',         keywords: ['blockquote'],   icon: Quote,       command: (e) => e.chain().focus().toggleBlockquote().run() },
   { title: 'Code block',    keywords: ['code', 'pre'],  icon: Code,        command: (e) => e.chain().focus().toggleCodeBlock().run() },
   { title: 'Divider',       keywords: ['hr', 'rule'],   icon: Minus,       command: (e) => e.chain().focus().setHorizontalRule().run() },
-  { title: 'Table 3×3', keywords: ['table'],       icon: TableIcon,   command: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  {
+    title: 'Table',
+    keywords: ['table', 'tabel'],
+    icon: TableIcon,
+    picker: ({ editor, range, onDone }) => (
+      <TableSizePicker
+        onPick={(rows, cols) => {
+          editor.chain().focus().deleteRange(range).insertTable({ rows, cols, withHeaderRow: false }).run();
+          onDone();
+        }}
+        onCancel={onDone}
+      />
+    ),
+  },
   { title: 'Image',         keywords: ['img', 'gambar', 'upload'], icon: ImageIcon, command: async (e) => {
     const file = await pickImageFile();
     if (file) await uploadAndInsert(e, file);
@@ -96,15 +113,27 @@ interface SlashListRef {
 interface SlashListProps {
   items: SlashItem[];
   command: (item: SlashItem) => void;
+  editor: Editor;
+  range: { from: number; to: number };
 }
 
-const SlashList = forwardRef<SlashListRef, SlashListProps>(({ items, command }, ref) => {
+const SlashList = forwardRef<SlashListRef, SlashListProps>(({ items, command, editor, range }, ref) => {
   const [selected, setSelected] = useState(0);
+  const [pickerItem, setPickerItem] = useState<SlashItem | null>(null);
 
-  useEffect(() => setSelected(0), [items]);
+  useEffect(() => { setSelected(0); setPickerItem(null); }, [items]);
+
+  const selectItem = (item: SlashItem) => {
+    if (item.picker) {
+      setPickerItem(item);
+      return;
+    }
+    command(item);
+  };
 
   useImperativeHandle(ref, () => ({
     onKeyDown: (event) => {
+      if (pickerItem) return false; // picker owns keys (its own Escape handler)
       if (event.key === 'ArrowDown') {
         setSelected((s) => (s + 1) % items.length);
         return true;
@@ -114,12 +143,24 @@ const SlashList = forwardRef<SlashListRef, SlashListProps>(({ items, command }, 
         return true;
       }
       if (event.key === 'Enter') {
-        if (items[selected]) command(items[selected]);
+        if (items[selected]) selectItem(items[selected]);
         return true;
       }
       return false;
     },
-  }), [items, selected, command]);
+  }), [items, selected, command, pickerItem]);
+
+  if (pickerItem && pickerItem.picker) {
+    return (
+      <div className="bg-popover text-popover-foreground border border-border rounded-md shadow-lg overflow-hidden">
+        {pickerItem.picker({
+          editor,
+          range,
+          onDone: () => setPickerItem(null),
+        })}
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -138,7 +179,7 @@ const SlashList = forwardRef<SlashListRef, SlashListProps>(({ items, command }, 
             {it.separator && <div className="border-t border-border my-1" role="separator" />}
             <button
               type="button"
-              onClick={() => command(it)}
+              onClick={() => selectItem(it)}
               className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left ${
                 idx === selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'
               }`}
@@ -162,8 +203,13 @@ export const SlashCommand = Extension.create({
       suggestion: {
         char: '/',
         command: ({ editor, range, props }: { editor: Editor; range: { from: number; to: number }; props: SlashItem }) => {
+          if (props.picker) {
+            // Picker items handle their own range deletion + content insertion.
+            // We do nothing here so the popup stays open until picker calls onDone.
+            return;
+          }
           editor.chain().focus().deleteRange(range).run();
-          props.command(editor);
+          props.command?.(editor);
         },
       },
     };
@@ -191,6 +237,8 @@ export const SlashCommand = Extension.create({
                 props: {
                   items: props.items as SlashItem[],
                   command: (item: SlashItem) => props.command(item),
+                  editor: props.editor,
+                  range: props.range,
                 },
                 editor: props.editor,
               });
@@ -208,6 +256,8 @@ export const SlashCommand = Extension.create({
               component?.updateProps({
                 items: props.items as SlashItem[],
                 command: (item: SlashItem) => props.command(item),
+                editor: props.editor,
+                range: props.range,
               });
               popup?.setProps({
                 getReferenceClientRect: () => props.clientRect?.() ?? new DOMRect(),
