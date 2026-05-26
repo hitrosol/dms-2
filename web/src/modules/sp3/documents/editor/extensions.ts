@@ -12,6 +12,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { SlashCommand } from './SlashCommand';
 import { CommentMark } from '../comments/CommentMark';
 import { configureSP3Mention } from '../comments/MentionExtension';
+import { ColumnsNode } from './layout/ColumnsNode';
+import { ColumnNode } from './layout/ColumnNode';
 import { DiagramNode } from './diagram/DiagramNode';
 import { CollabBridge } from './diagram/collabBridge';
 import { PDFNode } from './pdf/PDFNode';
@@ -51,6 +53,8 @@ export const editorExtensions = [
   PDFNode,
   CommentMark,
   DiffNew,
+  ColumnsNode,
+  ColumnNode,
   configureSP3Mention(() => 0),
 ];
 
@@ -97,6 +101,8 @@ export function collabExtensions(opts: {
     PDFNode,
     CommentMark,
     DiffNew,
+    ColumnsNode,
+    ColumnNode,
     Collaboration.configure({ document: opts.doc }),
     CollaborationCursor.configure({ provider: opts.provider, user: opts.user }),
     CollabBridge.configure({ provider: opts.provider }),
