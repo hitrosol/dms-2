@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown, ChevronRight, Star, MoreHorizontal, Plus,
   Settings as SettingsIcon, Edit as EditIcon, Trash2,
-  Star as StarIcon, FileText,
+  Star as StarIcon, FileText, ScrollText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../auth/AuthContext';
@@ -349,6 +349,9 @@ function WorkspaceRow({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => nav(`/sp3/workspaces/${ws.id}/settings`)}>
               <EditIcon className="w-4 h-4 mr-2" /> Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => nav(`/sp3/workspaces/${ws.id}/audit`)}>
+              <ScrollText className="w-4 h-4 mr-2" /> Audit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
