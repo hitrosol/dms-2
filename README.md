@@ -148,6 +148,25 @@ Unlocks downstream features F13 (ack), F14 (extended audit), F15 (workflow email
 - Gallery at `/sp3/workspaces/{id}/templates` (sidebar workspace menu → **Template**) — type filter chips, search, "+ Template Baru" creates a workspace template and opens it in a single-user editor (`EditorChrome`). System cards open in a read-only preview dialog.
 - REST: `GET/POST /api/v1/sp3/workspace/{wsID}/template`, `GET/PATCH/DELETE /api/v1/sp3/workspace/{wsID}/template/{tplID}`. Body validation rejects empty `body_json` or root-type ≠ `"doc"`. `type` ∈ {`kebijakan`, `sop`, `juknis`}.
 
+## Audit log (F14)
+
+SP3 mencatat setiap aksi pengguna (CRUD dokumen, transisi workflow, perubahan keanggotaan/role workspace, komentar, ack, template) ke tabel `sp3_audit_log` — lengkap dengan IP, user agent, dan metadata `{old,new}` untuk perubahan kecil. Logging sync best-effort: gagal insert audit tidak akan membatalkan aksi user.
+
+REST: `GET /api/v1/sp3/audit?workspace_id=&document_id=&actor_user_id=&action=&action_prefix=&from=&to=&cursor=&limit=`. Permission tiered berdasarkan kombinasi filter:
+
+| Scope filter | Allowed if |
+|---|---|
+| `document_id` | caller member of doc's workspace |
+| `workspace_id` only | caller has drafter/reviewer/approver/admin_sp3 in workspace |
+| `actor_user_id == caller` only | always (own activity) |
+| No scope (global) | superuser OR admin_sp3 somewhere (auto-narrows to caller's admin workspaces) |
+
+4 UI surface:
+- **Per-document timeline**: ikon `History` di doc chrome → side panel
+- **Per-workspace audit**: sidebar workspace menu → "Audit" → `/sp3/workspaces/:id/audit`
+- **Global admin**: sidebar bawah "Audit Global" → `/sp3/audit`
+- **Aktivitas saya**: UserMenu → "Aktivitas saya" → `/sp3/me/audit`
+
 ## Comments — margin layout + @mention (F7, refreshed)
 
 Comments now live in a right-margin rail beside the text they reference (Google-Docs style). Click the comment toolbar icon to open a sidebar with the full list — filterable by status (`Semua` / `Open` / `Resolved`) and `Untuk saya` (mentions of the current user). Comments whose anchored text is deleted appear in the sidebar's **Original Content Deleted** section. Resolved comments disappear from the margin but remain in the sidebar.

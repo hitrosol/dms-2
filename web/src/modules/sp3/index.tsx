@@ -4,11 +4,15 @@ import { DocumentPageCollab } from './documents/DocumentPageCollab';
 import { TemplateGalleryPage } from './documents/templates/TemplateGalleryPage';
 import { TemplateEditorPage } from './documents/templates/TemplateEditorPage';
 import { WorkspaceAuditPage } from './audit/WorkspaceAuditPage';
+import { GlobalAuditPage } from './audit/GlobalAuditPage';
+import { MyActivityPage } from './audit/MyActivityPage';
 
 export default function Sp3Module() {
   return (
     <Routes>
       <Route index element={<Landing />} />
+      <Route path="audit" element={<GlobalAuditPage />} />
+      <Route path="me/audit" element={<MyActivityPage />} />
       <Route path="workspaces/new" element={<WorkspaceNew />} />
       <Route path="workspaces/:id" element={<Home />} />
       <Route path="workspaces/:id/settings" element={<Settings />} />

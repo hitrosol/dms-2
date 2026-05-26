@@ -205,6 +205,14 @@ export function Sp3Sidebar() {
           </Fragment>
         ))}
 
+        <div className="px-4 mt-2">
+          <Button asChild variant="ghost" size="sm" className="w-full justify-start">
+            <Link to="/sp3/audit">
+              <ScrollText className="w-4 h-4 mr-2" /> Audit Global
+            </Link>
+          </Button>
+        </div>
+
         <div className="px-4 mt-4">
           <Button asChild variant="outline" size="sm" className="w-full justify-start">
             <Link to="/sp3/workspaces/new">

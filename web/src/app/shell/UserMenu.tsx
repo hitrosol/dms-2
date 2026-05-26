@@ -1,6 +1,6 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  ChevronUp, User as UserIcon, LayoutDashboard, FileText, LogOut,
+  ChevronUp, User as UserIcon, LayoutDashboard, FileText, LogOut, Activity,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -39,6 +39,9 @@ export function UserMenu() {
       <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuItem onClick={() => nav('/profile')}>
           <UserIcon className="w-4 h-4 mr-2" /> Profil
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => nav('/sp3/me/audit')}>
+          <Activity className="w-4 h-4 mr-2" /> Aktivitas saya
         </DropdownMenuItem>
         {isAdmin && (
           <>
