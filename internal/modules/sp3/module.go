@@ -7,12 +7,14 @@ package sp3
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dms-2/internal/modules/core/auth"
 	"dms-2/internal/modules/core/session"
@@ -23,13 +25,15 @@ import (
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/email"
+	sp3import "dms-2/internal/modules/sp3/import"
 	"dms-2/internal/modules/sp3/image"
 	"dms-2/internal/modules/sp3/mention"
-	"dms-2/internal/modules/sp3/template"
-	"dms-2/internal/modules/sp3/workflow_notify"
 	sp3pdf "dms-2/internal/modules/sp3/pdf"
+	"dms-2/internal/modules/sp3/search"
 	"dms-2/internal/modules/sp3/team"
+	"dms-2/internal/modules/sp3/template"
 	"dms-2/internal/modules/sp3/workspace"
+	"dms-2/internal/modules/sp3/workflow_notify"
 	"dms-2/internal/platform/modulekit"
 )
 
@@ -50,6 +54,9 @@ type Module struct {
 	emailWorker      *email.Worker
 	workflowNotifier *workflow_notify.Notifier
 	auditSvc         *audit.Service
+
+	importSvc    *sp3import.Service
+	importWorker *sp3import.Worker
 
 	// For the internal collab handler — instantiated in Boot, mounted via
 	// MountInternalRoutes (called from cmd/server/main.go at root level).
@@ -131,6 +138,22 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	// string-typed mentionApplier interface in the document package to the typed
 	// SourceType in the mention package (avoids import cycle).
 	m.collabHandler.SetMentionDeps(m.wsSvc, mentionRepoAdapter{r: m.mentionRepo}, m.emailRepo)
+
+	// PDF import infrastructure (F17)
+	importRepo := sp3import.NewRepository(deps.DB)
+	searchSync := document.NewSearchSync(deps.DB)
+	audAdapter := importAuditAdapter{audit: m.auditSvc}
+
+	m.importSvc = sp3import.NewService(
+		importRepo,
+		importDocCreatorAdapter{docSvc: m.docSvc},
+		importRoleAdapter{ws: m.wsSvc},
+		audAdapter,
+		envDef("SP3_IMPORT_STORAGE_DIR", "data/sp3/import"),
+		envInt("SP3_IMPORT_MAX_PDF_MB", 50),
+	)
+	docAdapter := importDocAdapter{docSvc: m.docSvc, db: deps.DB}
+	m.importWorker = sp3import.NewWorker(importRepo, docAdapter, searchSync, audAdapter)
 
 	return nil
 }
@@ -371,7 +394,20 @@ func (m *Module) MountRoutes(r chi.Router) {
 		// template routes (/sp3/workspace/{id}/template) are nested into the
 		// workspace handler's existing /{id} group via extension callbacks to
 		// avoid a chi parallel-Route collision.
-		wsHandler.Mount(r, docHandler.MountWorkspaceScoped, tplHandler.MountWorkspaceScoped)
+		importHandler := sp3import.NewHandler(m.importSvc)
+		searchSvc := search.NewService(m.deps.DB, importSearchRoleAdapter{ws: m.wsSvc})
+		searchHandler := search.NewHandler(searchSvc)
+
+		wsHandler.Mount(r,
+			docHandler.MountWorkspaceScoped,
+			tplHandler.MountWorkspaceScoped,
+			importHandler.MountWorkspaceScoped,
+			searchHandler.MountWorkspaceScoped,
+		)
+
+		// Doc-scoped: /sp3/import/{docID}/file
+		importHandler.MountDocScoped(r)
+
 		teamHandler.Mount(r)
 
 		// Document by-id routes:
@@ -432,10 +468,94 @@ func (m *Module) MountInternalRoutes(r chi.Router) {
 // stop function that cancels those goroutines. Should be called once after Boot;
 // defer the returned stop.
 func (m *Module) StartBackground(ctx context.Context) func() {
-	if m.emailWorker == nil {
-		return func() {}
+	stopEmail := func() {}
+	if m.emailWorker != nil {
+		stopEmail = m.emailWorker.Start(ctx)
 	}
-	return m.emailWorker.Start(ctx)
+	stopImport := func() {}
+	if m.importWorker != nil {
+		stopImport = m.importWorker.Start(ctx)
+	}
+	return func() {
+		stopImport()
+		stopEmail()
+	}
+}
+
+// importDocCreatorAdapter implements sp3import.DocCreator using document.Service.
+type importDocCreatorAdapter struct{ docSvc *document.Service }
+
+func (a importDocCreatorAdapter) Create(ctx context.Context, wsID, uid int64, title, docType string) (int64, error) {
+	doc, err := a.docSvc.Create(ctx, wsID, uid, document.CreateInput{Title: title, Type: docType})
+	if err != nil {
+		return 0, err
+	}
+	return doc.ID, nil
+}
+
+// importRoleAdapter implements sp3import.RoleChecker using workspace.Service.
+type importRoleAdapter struct{ ws *workspace.Service }
+
+func (a importRoleAdapter) HasAnyRole(ctx context.Context, wsID, uid int64, roles []string) (bool, error) {
+	res, err := a.ws.ResolveUserRoles(ctx, wsID, uid)
+	if err != nil {
+		return false, err
+	}
+	for _, want := range roles {
+		for _, have := range res.Roles {
+			if want == have {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// importAuditAdapter satisfies sp3import.ImportLogger by relaying to audit.Service.
+type importAuditAdapter struct{ audit *audit.Service }
+
+func (a importAuditAdapter) Log(ctx context.Context, action string, docID int64, metadata map[string]any) {
+	if a.audit == nil {
+		return
+	}
+	a.audit.Log(ctx, audit.Entry{
+		DocumentID: &docID,
+		Action:     action,
+		TargetKind: "import",
+		TargetID:   &docID,
+		Metadata:   metadata,
+	})
+}
+
+// importDocAdapter implements sp3import.DocStore (worker side).
+// Phase 1 NOTE: body is owned by Yjs collab. Worker writes search text +
+// import row; Yjs lazy-seed from extracted_text is a follow-up task.
+// UpdateBodyJSON intentionally just touches updated_at for now.
+type importDocAdapter struct {
+	docSvc *document.Service
+	db     *pgxpool.Pool
+}
+
+func (a importDocAdapter) UpdateBodyJSON(ctx context.Context, docID int64, body json.RawMessage) error {
+	_, err := a.db.Exec(ctx,
+		`UPDATE sp3_document SET updated_at = now() WHERE id = $1`, docID)
+	return err
+}
+
+func (a importDocAdapter) TransitionToApproved(ctx context.Context, docID, uid int64, note string) error {
+	doc, err := a.docSvc.GetByID(ctx, docID)
+	if err != nil {
+		return err
+	}
+	_, err = a.docSvc.TransitionDoc(ctx, doc.WorkspaceID, docID, uid, "approved", note)
+	return err
+}
+
+// importSearchRoleAdapter implements search.RoleChecker.
+type importSearchRoleAdapter struct{ ws *workspace.Service }
+
+func (a importSearchRoleAdapter) IsWorkspaceMember(ctx context.Context, wsID, uid int64) (bool, error) {
+	return a.ws.IsWorkspaceMember(ctx, wsID, uid)
 }
 
 func init() { modulekit.Register(New()) }

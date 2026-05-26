@@ -22,7 +22,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /out/seed ./cmd/seed
 
 # Stage 3: runtime
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates ghostscript tzdata
 COPY --from=gobuild /out/server /usr/local/bin/server
 COPY --from=gobuild /out/migrate /usr/local/bin/migrate
 COPY --from=gobuild /out/seed /usr/local/bin/seed
