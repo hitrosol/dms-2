@@ -179,3 +179,64 @@
 .sp3-no-diff-highlight .line-through {
   text-decoration: none !important;
 }
+
+/* SP3 editor column layouts (F-layout) */
+.sp3-columns {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+  align-items: stretch;
+  position: relative;
+}
+
+.sp3-column {
+  min-width: 0;
+  padding: 4px;
+  border-radius: 4px;
+  /* flex-basis comes from inline `style` set by ColumnNode.renderHTML */
+}
+
+.sp3-column:hover {
+  background: rgb(0 0 0 / 0.015);
+}
+
+.dark .sp3-column:hover {
+  background: rgb(255 255 255 / 0.03);
+}
+
+/* Empty-state hint when a column contains only an empty paragraph */
+.sp3-column > p:only-child:empty::before,
+.sp3-column > p:only-child > br.ProseMirror-trailingBreak::before {
+  content: 'Ketik konten…';
+  color: rgb(156 163 175);
+  pointer-events: none;
+  font-style: italic;
+}
+
+/* Drag handle is rendered as a sibling in ColumnsNodeView (Task 6).
+ * Styles defined here so they're available the moment Task 6 lands. */
+.sp3-column-handle {
+  flex: 0 0 6px;
+  background: transparent;
+  cursor: col-resize;
+  align-self: stretch;
+  border-radius: 3px;
+  transition: background 80ms ease-out;
+}
+.sp3-column-handle:hover,
+.sp3-column-handle[data-dragging="true"] {
+  background: rgb(59 130 246 / 0.3);
+}
+
+/* Mobile responsive — stack vertical and hide drag handles. */
+@media (max-width: 640px) {
+  .sp3-columns {
+    flex-direction: column;
+  }
+  .sp3-column {
+    flex-basis: auto !important;
+  }
+  .sp3-column-handle {
+    display: none;
+  }
+}
