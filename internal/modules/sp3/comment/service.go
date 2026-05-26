@@ -2,12 +2,16 @@ package comment
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/go-playground/validator/v10"
 
 	"dms-2/internal/modules/sp3/document"
+	"dms-2/internal/modules/sp3/email"
+	"dms-2/internal/modules/sp3/mention"
 	"dms-2/internal/modules/sp3/workspace"
 )
 
@@ -25,15 +29,31 @@ type roleResolver interface {
 	ResolveUserRoles(ctx context.Context, workspaceID, userID int64) (*workspace.ResolvedRoles, error)
 }
 
+type mentionRepo interface {
+	Apply(ctx context.Context, docID int64, sourceType mention.SourceType, sourceID int64, users []int64, by *int64) (added, removed []int64, err error)
+	RevokeAllForSource(ctx context.Context, sourceType mention.SourceType, sourceID int64) error
+}
+
+type emailEnqueuer interface {
+	Enqueue(ctx context.Context, in email.EnqueueInput, docTitle string) error
+}
+
+type wsLookup interface {
+	IsWorkspaceMember(ctx context.Context, workspaceID, userID int64) (bool, error)
+}
+
 type Service struct {
 	repo     *Repository
 	docs     docRepo
 	roles    roleResolver
+	mentions mentionRepo
+	emails   emailEnqueuer
+	wsLookup wsLookup
 	validate *validator.Validate
 }
 
-func NewService(repo *Repository, docs docRepo, roles roleResolver) *Service {
-	return &Service{repo: repo, docs: docs, roles: roles, validate: validator.New()}
+func NewService(repo *Repository, docs docRepo, roles roleResolver, mentions mentionRepo, emails emailEnqueuer, ws wsLookup) *Service {
+	return &Service{repo: repo, docs: docs, roles: roles, mentions: mentions, emails: emails, wsLookup: ws, validate: validator.New()}
 }
 
 // requireCommenter ensures the caller has at least viewer-tier access to the
@@ -49,9 +69,35 @@ func (s *Service) requireCommenter(ctx context.Context, docID, userID int64) (*d
 	return doc, tier, nil
 }
 
+// validateProseDoc rejects bodies that don't conform to {type:"doc", content:[...]}
+// or exceed 64KB. We don't enforce the full schema — TipTap can produce many
+// node types and we're tolerant. Just enough to keep junk out of the DB.
+func validateProseDoc(raw json.RawMessage) error {
+	if len(raw) > 64*1024 {
+		return fmt.Errorf("body too large")
+	}
+	if len(raw) == 0 {
+		return fmt.Errorf("body required")
+	}
+	var doc struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("not json")
+	}
+	if doc.Type != "doc" {
+		return fmt.Errorf(`root type must be "doc"`)
+	}
+	return nil
+}
+
 func (s *Service) Create(ctx context.Context, docID, userID int64, in CreateInput) (*Comment, error) {
-	if _, _, err := s.requireCommenter(ctx, docID, userID); err != nil { return nil, err }
+	doc, _, err := s.requireCommenter(ctx, docID, userID)
+	if err != nil { return nil, err }
 	if err := s.validate.Struct(&in); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if err := validateProseDoc(in.BodyJSON); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
 	// Reply must point to a top-level comment in the same doc; top-level must
@@ -67,7 +113,56 @@ func (s *Service) Create(ctx context.Context, docID, userID int64, in CreateInpu
 	} else if in.AnchorID == nil || *in.AnchorID == "" {
 		return nil, fmt.Errorf("%w: top-level comment requires anchor_id", ErrInvalidInput)
 	}
-	return s.repo.Create(ctx, docID, userID, in)
+	c, err := s.repo.Create(ctx, docID, userID, in)
+	if err != nil { return nil, err }
+	if err := s.applyMentions(ctx, doc, c.ID, c.BodyJSON, userID); err != nil {
+		// non-fatal: log and continue; comment is created
+		slog.Warn("apply mentions failed", "comment_id", c.ID, "err", err)
+	}
+	return c, nil
+}
+
+// applyMentions extracts user IDs from body, filters to workspace members,
+// reconciles sp3_mention, and enqueues a mention email per newly added user
+// (skipping self-mention).
+func (s *Service) applyMentions(ctx context.Context, doc *document.Document, commentID int64, body json.RawMessage, byUser int64) error {
+	ids, err := mention.ExtractMentionedUserIDs(body)
+	if err != nil { return err }
+
+	// filter to workspace members
+	valid := make([]int64, 0, len(ids))
+	for _, uid := range ids {
+		ok, err := s.wsLookup.IsWorkspaceMember(ctx, doc.WorkspaceID, uid)
+		if err == nil && ok { valid = append(valid, uid) }
+	}
+	by := byUser
+	added, _, err := s.mentions.Apply(ctx, doc.ID, mention.SourceComment, commentID, valid, &by)
+	if err != nil { return err }
+
+	for _, uid := range added {
+		if uid == byUser { continue } // skip self-email
+		snippet, _ := mention.ExtractSnippet(body, 200)
+		payload, _ := json.Marshal(map[string]any{
+			"document_id":    doc.ID,
+			"document_title": doc.Title,
+			"mentions": []map[string]any{{
+				"comment_id":   commentID,
+				"source_type":  "comment",
+				"snippet":      snippet,
+				"mentioned_by": byUser,
+			}},
+		})
+		key := fmt.Sprintf("mention:%d:%d", uid, doc.ID)
+		_ = s.emails.Enqueue(ctx, email.EnqueueInput{
+			ToUserID:    uid,
+			Subject:     fmt.Sprintf("Anda di-mention di [%s]", doc.Title),
+			BodyText:    fmt.Sprintf("Anda di-mention pada dokumen [%s].\n\n%q\n\nBuka: /sp3/document/%d", doc.Title, snippet, doc.ID),
+			Payload:     payload,
+			Kind:        email.KindMention,
+			CoalesceKey: &key,
+		}, doc.Title)
+	}
+	return nil
 }
 
 func (s *Service) List(ctx context.Context, docID, userID int64) ([]Comment, error) {
@@ -88,16 +183,21 @@ func (s *Service) ToggleReaction(ctx context.Context, commentID, userID int64, e
 func (s *Service) Update(ctx context.Context, commentID, userID int64, in UpdateInput) (*Comment, error) {
 	c, err := s.repo.Get(ctx, commentID)
 	if err != nil { return nil, err }
-	if _, _, err := s.requireCommenter(ctx, c.DocumentID, userID); err != nil { return nil, err }
+	doc, _, err := s.requireCommenter(ctx, c.DocumentID, userID)
+	if err != nil { return nil, err }
 	if c.DeletedAt != nil {
 		return nil, fmt.Errorf("%w: comment is deleted", ErrInvalidInput)
 	}
-	if err := s.validate.Struct(&in); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
-	}
-	if in.Body != nil {
+	if in.BodyJSON != nil {
 		if c.AuthorID != userID { return nil, ErrForbidden }
-		if err := s.repo.UpdateBody(ctx, commentID, *in.Body); err != nil { return nil, err }
+		if err := validateProseDoc(*in.BodyJSON); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+		}
+		if err := s.repo.UpdateBody(ctx, commentID, *in.BodyJSON); err != nil { return nil, err }
+		// re-apply mentions after body update (non-fatal)
+		if err := s.applyMentions(ctx, doc, commentID, *in.BodyJSON, userID); err != nil {
+			slog.Warn("apply mentions failed on update", "comment_id", commentID, "err", err)
+		}
 	}
 	if in.Resolved != nil {
 		if c.ParentID != nil {
@@ -118,8 +218,18 @@ func (s *Service) Delete(ctx context.Context, commentID, userID int64, hard bool
 	if hard {
 		if tier != "writer" { return ErrForbidden }
 		if c.ParentID != nil { return fmt.Errorf("%w: hard delete only for top-level", ErrInvalidInput) }
-		return s.repo.HardDelete(ctx, commentID)
+		if err := s.repo.HardDelete(ctx, commentID); err != nil { return err }
+		// revoke mentions for hard-deleted comment (best-effort)
+		if err := s.mentions.RevokeAllForSource(ctx, mention.SourceComment, commentID); err != nil {
+			slog.Warn("revoke mentions failed on hard delete", "comment_id", commentID, "err", err)
+		}
+		return nil
 	}
 	if c.AuthorID != userID { return ErrForbidden }
-	return s.repo.SoftDelete(ctx, commentID)
+	if err := s.repo.SoftDelete(ctx, commentID); err != nil { return err }
+	// revoke mentions for soft-deleted comment (best-effort)
+	if err := s.mentions.RevokeAllForSource(ctx, mention.SourceComment, commentID); err != nil {
+		slog.Warn("revoke mentions failed on soft delete", "comment_id", commentID, "err", err)
+	}
+	return nil
 }

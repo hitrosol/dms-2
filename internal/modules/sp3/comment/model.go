@@ -1,6 +1,9 @@
 package comment
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // ReactionUser is one of the users who applied a particular emoji on a
 // comment — surfaced so the UI can show "Reacted by: …" on hover.
@@ -22,21 +25,22 @@ type Reaction struct {
 // Comment is the persistence + API shape. ListItem nests Replies for top-level
 // rows; Replies stays nil/empty when this row is itself a reply.
 type Comment struct {
-	ID             int64      `json:"id"`
-	DocumentID     int64      `json:"document_id"`
-	ParentID       *int64     `json:"parent_id,omitempty"`
-	AnchorID       *string    `json:"anchor_id,omitempty"`
-	AnchorQuote    *string    `json:"anchor_quote,omitempty"`
-	AuthorID       int64      `json:"author_id"`
-	AuthorUsername string     `json:"author_username"`
-	Body           string     `json:"body"`
-	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
-	ResolvedBy     *int64     `json:"resolved_by,omitempty"`
-	EditedAt       *time.Time `json:"edited_at,omitempty"`
-	DeletedAt      *time.Time `json:"deleted_at,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
-	Reactions      []Reaction `json:"reactions"`
-	Replies        []Comment  `json:"replies,omitempty"`
+	ID             int64           `json:"id"`
+	DocumentID     int64           `json:"document_id"`
+	ParentID       *int64          `json:"parent_id,omitempty"`
+	AnchorID       *string         `json:"anchor_id,omitempty"`
+	AnchorQuote    *string         `json:"anchor_quote,omitempty"`
+	AuthorID       int64           `json:"author_id"`
+	AuthorUsername string          `json:"author_username"`
+	BodyJSON       json.RawMessage `json:"body_json"`
+	BodyText       string          `json:"body_text"` // server-rendered plaintext fallback
+	ResolvedAt     *time.Time      `json:"resolved_at,omitempty"`
+	ResolvedBy     *int64          `json:"resolved_by,omitempty"`
+	EditedAt       *time.Time      `json:"edited_at,omitempty"`
+	DeletedAt      *time.Time      `json:"deleted_at,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Reactions      []Reaction      `json:"reactions"`
+	Replies        []Comment       `json:"replies,omitempty"`
 }
 
 // AllowedEmojis is the closed set the API accepts. Kept small to avoid emoji
@@ -46,13 +50,13 @@ var AllowedEmojis = map[string]bool{
 }
 
 type CreateInput struct {
-	AnchorID    *string `json:"anchor_id" validate:"omitempty,uuid"`
-	AnchorQuote *string `json:"anchor_quote" validate:"omitempty,max=1000"`
-	ParentID    *int64  `json:"parent_id"`
-	Body        string  `json:"body" validate:"required,min=1,max=10000"`
+	AnchorID    *string         `json:"anchor_id" validate:"omitempty,uuid"`
+	AnchorQuote *string         `json:"anchor_quote" validate:"omitempty,max=1000"`
+	ParentID    *int64          `json:"parent_id"`
+	BodyJSON    json.RawMessage `json:"body_json" validate:"required"`
 }
 
 type UpdateInput struct {
-	Body     *string `json:"body" validate:"omitempty,min=1,max=10000"`
-	Resolved *bool   `json:"resolved"`
+	BodyJSON *json.RawMessage `json:"body_json"`
+	Resolved *bool            `json:"resolved"`
 }

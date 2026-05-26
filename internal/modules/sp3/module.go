@@ -17,7 +17,9 @@ import (
 	"dms-2/internal/modules/sp3/ack"
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
+	"dms-2/internal/modules/sp3/email"
 	"dms-2/internal/modules/sp3/image"
+	"dms-2/internal/modules/sp3/mention"
 	sp3pdf "dms-2/internal/modules/sp3/pdf"
 	"dms-2/internal/modules/sp3/team"
 	"dms-2/internal/modules/sp3/workspace"
@@ -75,6 +77,23 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	return nil
 }
 
+// TEMPORARY: noop deps for comment service. Task 14 replaces these with the
+// real email outbox + mention repository wiring.
+type noopMentionRepo struct{}
+
+func (noopMentionRepo) Apply(_ context.Context, _ int64, _ mention.SourceType, _ int64, _ []int64, _ *int64) ([]int64, []int64, error) {
+	return nil, nil, nil
+}
+func (noopMentionRepo) RevokeAllForSource(_ context.Context, _ mention.SourceType, _ int64) error {
+	return nil
+}
+
+type noopEnqueuer struct{}
+
+func (noopEnqueuer) Enqueue(_ context.Context, _ email.EnqueueInput, _ string) error {
+	return nil
+}
+
 func (m *Module) MountRoutes(r chi.Router) {
 	wsHandler := workspace.NewHandler(m.wsSvc)
 	teamHandler := team.NewHandler(m.teamSvc)
@@ -82,7 +101,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 	imgHandler := image.NewHandler()
 	pdfHandler := sp3pdf.NewHandler()
 	commentRepo := comment.NewRepository(m.deps.DB)
-	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc)
+	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc, noopMentionRepo{}, noopEnqueuer{}, m.wsSvc)
 	commentHandler := comment.NewHandler(commentSvc)
 
 	ackRepo := ack.NewRepository(m.deps.DB)
