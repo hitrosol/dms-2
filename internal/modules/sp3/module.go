@@ -23,6 +23,7 @@ import (
 	"dms-2/internal/modules/sp3/email"
 	"dms-2/internal/modules/sp3/image"
 	"dms-2/internal/modules/sp3/mention"
+	"dms-2/internal/modules/sp3/workflow_notify"
 	sp3pdf "dms-2/internal/modules/sp3/pdf"
 	"dms-2/internal/modules/sp3/team"
 	"dms-2/internal/modules/sp3/workspace"
@@ -40,10 +41,11 @@ type Module struct {
 	docSvc  *document.Service
 	docRepo *document.Repository // promoted so MountRoutes can pass to comment.NewService
 
-	mentionRepo *mention.Repository
-	mentionSvc  *mention.Service
-	emailRepo   *email.Repository
-	emailWorker *email.Worker
+	mentionRepo      *mention.Repository
+	mentionSvc       *mention.Service
+	emailRepo        *email.Repository
+	emailWorker      *email.Worker
+	workflowNotifier *workflow_notify.Notifier
 
 	// For the internal collab handler — instantiated in Boot, mounted via
 	// MountInternalRoutes (called from cmd/server/main.go at root level).
@@ -76,11 +78,6 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 
 	m.docRepo = document.NewRepository(deps.DB)
 	docCodec := document.NewHTTPYjsCodec()
-	m.docSvc = document.NewService(m.docRepo, m.wsSvc, docCodec, nil)
-
-	sessRepo := session.NewRepository(deps.DB)
-	userRepo := user.NewRepository(deps.DB)
-	m.collabHandler = document.NewCollabHandler(m.docSvc, sessRepo, userRepo)
 
 	// Email outbox + worker
 	coalesceWin := time.Duration(envInt("EMAIL_COALESCE_WINDOW_SEC", 60)) * time.Second
@@ -102,6 +99,22 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 		coalesceWin,
 		10,
 	)
+
+	// Workflow notifier (workflow state-change emails + WS pushes)
+	appBaseURL := envDef("APP_BASE_URL", "http://localhost:5173")
+	m.workflowNotifier = workflow_notify.NewNotifier(
+		m.wsSvc,                      // ResolveRoleMembers
+		m.emailRepo,                  // Enqueue
+		email.NewDBResolver(deps.DB), // ResolveEmail + ResolveUsername
+		appBaseURL,
+	)
+
+	// docSvc wired after workflowNotifier so the real notifier is passed (not nil)
+	m.docSvc = document.NewService(m.docRepo, m.wsSvc, docCodec, m.workflowNotifier)
+
+	sessRepo := session.NewRepository(deps.DB)
+	userRepo := user.NewRepository(deps.DB)
+	m.collabHandler = document.NewCollabHandler(m.docSvc, sessRepo, userRepo)
 
 	// Mention repo + service
 	m.mentionRepo = mention.NewRepository(deps.DB)
