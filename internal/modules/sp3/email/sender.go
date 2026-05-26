@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/smtp"
 	"strings"
+	"time"
 )
 
 // Sender abstracts the actual delivery so tests can stub.
@@ -52,9 +53,23 @@ func (s *smtpSender) Send(ctx context.Context, to, subject, bodyText string, bod
 		b.WriteString("Content-Type: text/plain; charset=utf-8\r\n\r\n")
 		b.WriteString(bodyText)
 	}
-	return smtp.SendMail(addr, auth, from, []string{to}, []byte(b.String()))
+	// Bound the send so a wedged SMTP host can't pin the worker.
+	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	type result struct{ err error }
+	done := make(chan result, 1)
+	go func() {
+		done <- result{err: smtp.SendMail(addr, auth, from, []string{to}, []byte(b.String()))}
+	}()
+	select {
+	case r := <-done:
+		return r.err
+	case <-sendCtx.Done():
+		return fmt.Errorf("smtp send timeout after 30s: %w", sendCtx.Err())
+	}
 }
 
 // ErrDevNoop signals that no SMTP host was configured. Worker treats this as
-// "sent" so the row drains, but stamps last_error = 'dev-noop' for visibility.
+// "sent" so the row drains; no SMTP I/O actually happens.
 var ErrDevNoop = fmt.Errorf("dev-noop")

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
 )
 
 type stubSender struct {
@@ -36,9 +35,9 @@ func TestWorker_ProcessOne_Success(t *testing.T) {
 	s := &stubSender{}
 	w := &Worker{sender: s, resolve: stubResolver{}, holdoff: 0}
 	o := Outbox{ID: 1, ToUserID: 99, Subject: "hi", BodyText: "world"}
-	mark := w.processOne(context.Background(), o)
+	mark, err := w.processOne(context.Background(), o)
 	if mark != sentMark || s.calls != 1 {
-		t.Fatalf("expected sentMark + 1 call, got %v calls=%d", mark, s.calls)
+		t.Fatalf("expected sentMark + 1 call, got %v calls=%d err=%v", mark, s.calls, err)
 	}
 }
 
@@ -46,16 +45,19 @@ func TestWorker_ProcessOne_Retry(t *testing.T) {
 	s := &stubSender{failOnce: true}
 	w := &Worker{sender: s, resolve: stubResolver{}, holdoff: 0}
 	o := Outbox{ID: 1, ToUserID: 99, Subject: "hi", BodyText: "world"}
-	mark := w.processOne(context.Background(), o)
+	mark, perr := w.processOne(context.Background(), o)
 	if mark != failMark {
 		t.Fatalf("expected failMark on transient error, got %v", mark)
+	}
+	if perr == nil {
+		t.Fatal("expected non-nil error on transient failure")
 	}
 }
 
 func TestWorker_ProcessOne_DevNoopMarksSent(t *testing.T) {
 	w := &Worker{sender: NewSender(SMTPConfig{}), resolve: stubResolver{}, holdoff: 0}
 	o := Outbox{ID: 1, ToUserID: 99, Subject: "hi", BodyText: "world"}
-	mark := w.processOne(context.Background(), o)
+	mark, _ := w.processOne(context.Background(), o)
 	if mark != sentMark {
 		t.Fatalf("dev-noop should mark sent, got %v", mark)
 	}
@@ -66,4 +68,3 @@ func TestWorker_ProcessOne_DevNoopMarksSent(t *testing.T) {
 var _ Sender = (*stubSender)(nil)
 var _ recipientResolver = stubResolver{}
 
-func init() { _ = time.Second } // silence unused import in case future refactor drops it

@@ -3,6 +3,7 @@ package email
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 )
@@ -57,14 +58,25 @@ func (w *Worker) drainOnce(ctx context.Context) {
 		return
 	}
 	for _, o := range rows {
-		switch w.processOne(ctx, o) {
+		if ctx.Err() != nil {
+			return
+		}
+		mark, perr := w.processOne(ctx, o)
+		switch mark {
 		case sentMark:
 			if err := w.repo.MarkSent(ctx, o.ID); err != nil {
 				slog.Warn("email worker: mark sent failed", "id", o.ID, "err", err)
 			}
 		case failMark:
-			if err := w.repo.MarkFailed(ctx, o.ID, "send error"); err != nil {
-				slog.Warn("email worker: mark failed failed", "id", o.ID, "err", err)
+			msg := "send error"
+			if perr != nil {
+				msg = perr.Error()
+				if len(msg) > 500 {
+					msg = msg[:500]
+				}
+			}
+			if err := w.repo.MarkFailed(ctx, o.ID, msg); err != nil {
+				slog.Warn("email worker: mark-failed update failed", "id", o.ID, "err", err)
 			}
 		}
 	}
@@ -77,16 +89,16 @@ const (
 	failMark
 )
 
-func (w *Worker) processOne(ctx context.Context, o Outbox) sendMark {
+func (w *Worker) processOne(ctx context.Context, o Outbox) (sendMark, error) {
 	to, err := w.resolve.ResolveEmail(ctx, o.ToUserID)
 	if err != nil {
 		slog.Warn("email worker: resolve email failed", "user_id", o.ToUserID, "err", err)
-		return failMark
+		return failMark, fmt.Errorf("resolve: %w", err)
 	}
 	err = w.sender.Send(ctx, to, o.Subject, o.BodyText, o.BodyHTML)
 	if err == nil || errors.Is(err, ErrDevNoop) {
-		return sentMark
+		return sentMark, nil
 	}
 	slog.Warn("email worker: send failed", "id", o.ID, "err", err)
-	return failMark
+	return failMark, err
 }
