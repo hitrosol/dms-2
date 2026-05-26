@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { CreateDocumentDialog } from './CreateDocumentDialog';
 import { WorkflowStatusBadge } from './workflow/WorkflowStatusBadge';
 import type { DocumentStatus } from './workflow/types';
+import { useImportListQuery } from '../import/useImportListQuery';
 
 interface Props {
   workspaceId: number;
@@ -40,6 +41,12 @@ export function DocumentList({ workspaceId, canCreate }: Props) {
     queryFn: () => fetchDocumentsInWorkspace(workspaceId),
     enabled: !Number.isNaN(workspaceId) && workspaceId > 0,
   });
+  const importsQuery = useImportListQuery(workspaceId, {
+    refetchInterval: 10000,
+  });
+  const importByDoc = new Map(
+    (importsQuery.data ?? []).map((r) => [r.document_id, r])
+  );
 
   if (isLoading) {
     return (
@@ -102,7 +109,29 @@ export function DocumentList({ workspaceId, canCreate }: Props) {
             </div>
             <div className="flex items-start justify-between gap-2 mb-2">
               <h3 className="font-medium text-foreground line-clamp-2 flex-1">{d.title}</h3>
-              <WorkflowStatusBadge status={d.status as DocumentStatus} size="sm" />
+              <div className="flex flex-col items-end gap-1">
+                <WorkflowStatusBadge status={d.status as DocumentStatus} size="sm" />
+                {/* import status badge */}
+                {(() => {
+                  const imp = importByDoc.get(d.id);
+                  if (!imp) return null;
+                  if (imp.ocr_status === 'processing') {
+                    return <span className="text-xs px-2 py-0.5 rounded bg-orange-100 text-orange-700">Memproses</span>;
+                  }
+                  if (imp.ocr_status === 'pending') {
+                    return <span className="text-xs px-2 py-0.5 rounded bg-yellow-100 text-yellow-700">Antrian</span>;
+                  }
+                  if (imp.ocr_status === 'failed') {
+                    return (
+                      <span
+                        className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700"
+                        title={imp.ocr_error ?? 'OCR gagal'}
+                      >OCR gagal</span>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
             </div>
             <p className="text-xs text-muted-foreground">Diperbarui {timeAgo(d.updated_at)}</p>
           </Card>

@@ -1,6 +1,8 @@
-import { useParams, Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Settings as SettingsIcon } from 'lucide-react';
+import { Plus, Settings as SettingsIcon, Upload } from 'lucide-react';
+import { ImportDialog } from '../import/ImportDialog';
 import { fetchWorkspace } from '@/api/sp3-workspace';
 import { PageContainer } from '@/components/PageContainer';
 import { Button } from '@/ui/button';
@@ -15,6 +17,16 @@ export function Home() {
   const wsId = Number(id);
   const { user } = useAuth();
   const rolesQuery = useResolvedRoles(wsId, user?.id);
+  const [importOpen, setImportOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+
+  useEffect(() => {
+    if (params.get('import') === '1') {
+      setImportOpen(true);
+      params.delete('import');
+      setParams(params, { replace: true });
+    }
+  }, [params, setParams]);
 
   const { data: ws, isLoading, error } = useQuery({
     queryKey: ['sp3-workspace', wsId],
@@ -66,6 +78,11 @@ export function Home() {
               }
             />
           )}
+          {userCanWrite && (
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="w-4 h-4 mr-2" /> Import PDF
+            </Button>
+          )}
           <Button asChild variant="outline">
             <Link to={`/sp3/workspaces/${ws.id}/settings`}>
               <SettingsIcon className="w-4 h-4 mr-2" /> Settings
@@ -75,6 +92,7 @@ export function Home() {
       </div>
 
       <DocumentList workspaceId={ws.id} canCreate={userCanWrite} />
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} workspaceId={ws.id} />
     </PageContainer>
   );
 }
