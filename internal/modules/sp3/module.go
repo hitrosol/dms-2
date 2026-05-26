@@ -23,6 +23,7 @@ import (
 	"dms-2/internal/modules/sp3/email"
 	"dms-2/internal/modules/sp3/image"
 	"dms-2/internal/modules/sp3/mention"
+	"dms-2/internal/modules/sp3/template"
 	"dms-2/internal/modules/sp3/workflow_notify"
 	sp3pdf "dms-2/internal/modules/sp3/pdf"
 	"dms-2/internal/modules/sp3/team"
@@ -139,6 +140,29 @@ func (a mentionRepoAdapter) Apply(ctx context.Context, docID int64, sourceType s
 	return a.r.Apply(ctx, docID, mention.SourceType(sourceType), sourceID, users, by)
 }
 
+// templateAuth adapts workspace.Service → template.Authorizer.
+// Drafter+ (drafter, reviewer, approver, admin_sp3) can write templates.
+// Any workspace member can read them.
+type templateAuth struct{ ws *workspace.Service }
+
+func (a templateAuth) CanRead(ctx context.Context, userID, workspaceID int64) (bool, error) {
+	return a.ws.IsWorkspaceMember(ctx, workspaceID, userID)
+}
+
+func (a templateAuth) CanWrite(ctx context.Context, userID, workspaceID int64) (bool, error) {
+	res, err := a.ws.ResolveUserRoles(ctx, workspaceID, userID)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range res.Roles {
+		switch r {
+		case "drafter", "reviewer", "approver", "admin_sp3":
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // envInt + envDef are Boot-local helpers to read env vars with fallback defaults.
 func envInt(name string, dflt int) int {
 	v := os.Getenv(name)
@@ -175,15 +199,20 @@ func (m *Module) MountRoutes(r chi.Router) {
 	ackSvc := ack.NewService(ackRepo, m.docRepo, m.wsSvc)
 	ackHandler := ack.NewHandler(ackSvc)
 
+	tplRepo := template.NewRepository(m.deps.DB)
+	tplSvc := template.NewService(tplRepo, templateAuth{ws: m.wsSvc})
+	tplHandler := template.NewHandler(tplSvc)
+
 	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),
 	// so this handler is invoked with `r` already scoped under /sp3.
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
 
-		// Document workspace-scoped routes (/sp3/workspace/{id}/document) are
-		// nested into the workspace handler's existing /{id} group via the
-		// extension callback to avoid a chi parallel-Route collision.
-		wsHandler.Mount(r, docHandler.MountWorkspaceScoped)
+		// Document workspace-scoped routes (/sp3/workspace/{id}/document) and
+		// template routes (/sp3/workspace/{id}/template) are nested into the
+		// workspace handler's existing /{id} group via extension callbacks to
+		// avoid a chi parallel-Route collision.
+		wsHandler.Mount(r, docHandler.MountWorkspaceScoped, tplHandler.MountWorkspaceScoped)
 		teamHandler.Mount(r)
 
 		// Document by-id routes:
