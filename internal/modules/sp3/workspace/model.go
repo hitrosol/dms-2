@@ -61,6 +61,14 @@ type Member struct {
 	AddedBy     *int64    `json:"added_by,omitempty"`
 }
 
+// MentionableMember is returned by ListMentionable: a workspace member with
+// just enough identity info to render in a @mention suggestion popup.
+type MentionableMember struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+	FullName string `json:"full_name"`
+}
+
 // ResolvedRoles is the result of resolving a user's roles in a workspace,
 // including direct user grants merged with team-based grants.
 type ResolvedRoles struct {

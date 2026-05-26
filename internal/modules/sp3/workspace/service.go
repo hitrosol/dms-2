@@ -164,3 +164,19 @@ func (s *Service) ResolveUserRoles(ctx context.Context, workspaceID, userID int6
 func (s *Service) WorkspaceExists(ctx context.Context, id int64) (bool, error) {
 	return s.repo.WorkspaceExists(ctx, id)
 }
+
+// ListMentionable returns workspace members for the @mention picker. Caller
+// must be a member of the workspace.
+func (s *Service) ListMentionable(ctx context.Context, workspaceID, callerUserID int64, q string) ([]MentionableMember, error) {
+	if _, err := s.ResolveUserRoles(ctx, workspaceID, callerUserID); err != nil {
+		return nil, err
+	}
+	return s.repo.ListMentionableMembers(ctx, workspaceID, q, 8)
+}
+
+// IsWorkspaceMember is a thin wrapper for callers (like comment service /
+// collab handler) that need to validate a mention target without resolving
+// the full role set.
+func (s *Service) IsWorkspaceMember(ctx context.Context, workspaceID, userID int64) (bool, error) {
+	return s.repo.IsMember(ctx, workspaceID, userID)
+}

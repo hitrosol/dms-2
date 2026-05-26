@@ -44,6 +44,8 @@ func (h *Handler) Mount(r chi.Router, extensions ...func(chi.Router)) {
 
 			r.Get("/role/resolve/{userId}", h.resolveRoles)
 
+			r.Get("/mentionable", h.listMentionable)
+
 			for _, ext := range extensions {
 				ext(r)
 			}
@@ -323,6 +325,26 @@ func (h *Handler) resolveRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.ResolveUserRoles(r.Context(), wid, uid)
+	if err != nil {
+		apierror.Write(w, r, err)
+		return
+	}
+	writeOK(w, http.StatusOK, out)
+}
+
+func (h *Handler) listMentionable(w http.ResponseWriter, r *http.Request) {
+	wsID, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid workspace id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	q := r.URL.Query().Get("q")
+	out, err := h.svc.ListMentionable(r.Context(), wsID, uid, q)
 	if err != nil {
 		apierror.Write(w, r, err)
 		return
