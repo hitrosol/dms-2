@@ -28,9 +28,13 @@ func (r *Repository) Apply(ctx context.Context, docID int64, sourceType SourceTy
 	}
 	defer tx.Rollback(ctx)
 
+	// FOR UPDATE locks existing rows so concurrent Apply on the same
+	// (source_type, source_id) serializes — prevents lost-update where two
+	// callers each "revoke" rows the other just inserted.
 	rows, err := tx.Query(ctx, `
 		SELECT mentioned_user FROM sp3_mention
-		 WHERE source_type = $1 AND source_id = $2 AND revoked_at IS NULL`,
+		 WHERE source_type = $1 AND source_id = $2 AND revoked_at IS NULL
+		 FOR UPDATE`,
 		string(sourceType), sourceID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load current: %w", err)
@@ -106,11 +110,10 @@ func (r *Repository) ListForUser(ctx context.Context, docID, userID int64, unsee
 		       CASE WHEN m.source_type='comment' THEN m.source_id END AS comment_id,
 		       m.source_type,
 		       u.username AS mentioned_by_username,
-		       COALESCE(LEFT(c.body_json->>'content', 120), '') AS snippet,
+		       ''::text AS snippet, -- placeholder; service layer will render via mention.ExtractSnippet against body_json
 		       m.created_at, m.seen_at
 		  FROM sp3_mention m
 		  LEFT JOIN core_user u ON u.id = m.mentioned_by
-		  LEFT JOIN sp3_comment c ON m.source_type='comment' AND c.id = m.source_id
 		 WHERE m.document_id = $1
 		   AND m.mentioned_user = $2
 		   AND m.revoked_at IS NULL`

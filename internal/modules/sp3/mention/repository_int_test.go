@@ -83,4 +83,29 @@ func TestRepo_DiffAndApply(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, mp[101], 2)
 	require.Len(t, mp[102], 1)
+
+	// Assert mentioned_by was persisted on insert.
+	var persistedBy *int64
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT mentioned_by FROM sp3_mention
+		 WHERE source_type='comment' AND source_id=101 AND mentioned_user=$1`, uid1).Scan(&persistedBy))
+	require.NotNil(t, persistedBy)
+	require.Equal(t, uid3, *persistedBy)
+
+	// MarkSeen flips seen_at; second call is idempotent (no-op).
+	var mentionID int64
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT id FROM sp3_mention
+		 WHERE source_type='comment' AND source_id=101 AND mentioned_user=$1`, uid1).Scan(&mentionID))
+	require.NoError(t, repo.MarkSeen(ctx, mentionID, uid1))
+
+	var seenAt *string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT seen_at::text FROM sp3_mention WHERE id=$1`, mentionID).Scan(&seenAt))
+	require.NotNil(t, seenAt, "seen_at should be filled after MarkSeen")
+
+	// Wrong user: MarkSeen no-ops, seen_at unchanged
+	require.NoError(t, repo.MarkSeen(ctx, mentionID, uid2))
+	var seenAt2 *string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT seen_at::text FROM sp3_mention WHERE id=$1`, mentionID).Scan(&seenAt2))
+	require.Equal(t, *seenAt, *seenAt2, "wrong-user MarkSeen must not modify seen_at")
 }
