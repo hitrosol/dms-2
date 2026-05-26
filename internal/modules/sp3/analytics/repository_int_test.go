@@ -90,3 +90,49 @@ func TestRepo_LoadCounts(t *testing.T) {
 	require.Equal(t, 2, c.ByStatus["approved"])
 	require.Equal(t, 1, c.ByStatus["archived"])
 }
+
+func TestRepo_LoadAck(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+	uid, wsID := seedUserWs(t, pool)
+
+	// Second member so ack rate isn't trivially 100%.
+	var pid2, u2 int64
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO core_partner (kind, name) VALUES ('person','u2') RETURNING id`).Scan(&pid2))
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO core_user (partner_id, username, password_hash, must_change_password)
+		 VALUES ($1,'u2','x',false) RETURNING id`, pid2).Scan(&u2))
+	_, err := pool.Exec(ctx,
+		`INSERT INTO sp3_workspace_member (workspace_id, user_id) VALUES ($1, $2)`, wsID, u2)
+	require.NoError(t, err)
+
+	docID := insertDoc(t, pool, wsID, "A", "sop", "approved")
+	var snapID int64
+	require.NoError(t, pool.QueryRow(ctx, `
+		INSERT INTO sp3_document_snapshot
+			(document_id, taken_by, taken_at, kind, workflow_status, yjs_state, content_json)
+		VALUES ($1,$2, now(), 'transition', 'approved', E'\\x00', '{}')
+		RETURNING id
+	`, docID, uid).Scan(&snapID))
+	// Only uid acks → 1/2 = 50% rate
+	_, err = pool.Exec(ctx,
+		`INSERT INTO sp3_acknowledgement (user_id, snapshot_id) VALUES ($1,$2)`, uid, snapID)
+	require.NoError(t, err)
+
+	repo := analytics.NewRepository(pool)
+	a, err := repo.LoadAck(ctx, analytics.QueryParams{
+		WorkspaceIDs:        []int64{wsID},
+		From:                time.Now().Add(-30 * 24 * time.Hour),
+		To:                  time.Now(),
+		IncludePerWorkspace: true,
+	})
+	require.NoError(t, err)
+	require.InDelta(t, 0.5, a.WorkspaceAvgRate, 0.001)
+	require.Len(t, a.TopPendingDocs, 1)
+	require.Equal(t, 1, a.TopPendingDocs[0].Pending)
+	require.Equal(t, 2, a.TopPendingDocs[0].Eligible)
+	require.Len(t, a.PerWorkspace, 1)
+	require.Equal(t, wsID, a.PerWorkspace[0].WorkspaceID)
+	require.Equal(t, 1, a.PerWorkspace[0].DocCount)
+}
