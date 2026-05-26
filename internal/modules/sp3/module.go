@@ -8,7 +8,9 @@ import (
 	"context"
 	"embed"
 	"io/fs"
-	"log/slog"
+	"os"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -37,6 +39,11 @@ type Module struct {
 	teamSvc *team.Service
 	docSvc  *document.Service
 	docRepo *document.Repository // promoted so MountRoutes can pass to comment.NewService
+
+	mentionRepo *mention.Repository
+	mentionSvc  *mention.Service
+	emailRepo   *email.Repository
+	emailWorker *email.Worker
 
 	// For the internal collab handler — instantiated in Boot, mounted via
 	// MountInternalRoutes (called from cmd/server/main.go at root level).
@@ -74,40 +81,69 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	sessRepo := session.NewRepository(deps.DB)
 	userRepo := user.NewRepository(deps.DB)
 	m.collabHandler = document.NewCollabHandler(m.docSvc, sessRepo, userRepo)
-	// TODO(T14): SetMentionDeps will be called here once mention.Repository and
-	// email.Repository are constructed at module boot. Currently nil deps cause
-	// /mentions endpoint to return 200 with no work — sidecar treats that as success.
-	//
-	// ADAPTER REQUIRED: document.mentionApplier uses sourceType `string`
-	// (intentional, to avoid mention→document→mention import cycle), but
-	// mention.Repository.Apply takes mention.SourceType (`type SourceType string`).
-	// Go does not consider these assignable across interface boundaries.
-	// T14 must define a small adapter:
-	//
-	//   type mentionRepoAdapter struct{ r *mention.Repository }
-	//   func (a mentionRepoAdapter) Apply(ctx context.Context, docID int64, sourceType string,
-	//       sourceID int64, users []int64, by *int64) ([]int64, []int64, error) {
-	//       return a.r.Apply(ctx, docID, mention.SourceType(sourceType), sourceID, users, by)
-	//   }
+
+	// Email outbox + worker
+	coalesceWin := time.Duration(envInt("EMAIL_COALESCE_WINDOW_SEC", 60)) * time.Second
+	m.emailRepo = email.NewRepository(deps.DB, coalesceWin)
+	sender := email.NewSender(email.SMTPConfig{
+		Host:     os.Getenv("SMTP_HOST"),
+		Port:     envInt("SMTP_PORT", 587),
+		User:     os.Getenv("SMTP_USER"),
+		Password: os.Getenv("SMTP_PASSWORD"),
+		From:     envDef("SMTP_FROM", "noreply@dms.local"),
+		UseTLS:   os.Getenv("SMTP_TLS") != "false",
+	})
+	resolver := email.NewDBResolver(deps.DB)
+	m.emailWorker = email.NewWorker(
+		m.emailRepo,
+		sender,
+		resolver,
+		time.Duration(envInt("EMAIL_WORKER_INTERVAL_SEC", 5))*time.Second,
+		coalesceWin,
+		10,
+	)
+
+	// Mention repo + service
+	m.mentionRepo = mention.NewRepository(deps.DB)
+	m.mentionSvc = mention.NewService(m.mentionRepo, m.docRepo, m.wsSvc)
+
+	// Wire collab handler with real mention deps. mentionRepoAdapter bridges the
+	// string-typed mentionApplier interface in the document package to the typed
+	// SourceType in the mention package (avoids import cycle).
+	m.collabHandler.SetMentionDeps(m.wsSvc, mentionRepoAdapter{r: m.mentionRepo}, m.emailRepo)
 
 	return nil
 }
 
-// TEMPORARY: noop deps for comment service. Task 14 replaces these with the
-// real email outbox + mention repository wiring.
-type noopMentionRepo struct{}
+// mentionRepoAdapter bridges the mention.Repository's typed SourceType
+// signature to the document package's string-typed mentionApplier interface
+// (document → mention import cycle prevents direct satisfaction).
+type mentionRepoAdapter struct{ r *mention.Repository }
 
-func (noopMentionRepo) Apply(_ context.Context, _ int64, _ mention.SourceType, _ int64, _ []int64, _ *int64) ([]int64, []int64, error) {
-	return nil, nil, nil
+func (a mentionRepoAdapter) Apply(ctx context.Context, docID int64, sourceType string,
+	sourceID int64, users []int64, by *int64,
+) ([]int64, []int64, error) {
+	return a.r.Apply(ctx, docID, mention.SourceType(sourceType), sourceID, users, by)
 }
-func (noopMentionRepo) RevokeAllForSource(_ context.Context, _ mention.SourceType, _ int64) error {
-	return nil
+
+// envInt + envDef are Boot-local helpers to read env vars with fallback defaults.
+func envInt(name string, dflt int) int {
+	v := os.Getenv(name)
+	if v == "" {
+		return dflt
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return dflt
+	}
+	return n
 }
 
-type noopEnqueuer struct{}
-
-func (noopEnqueuer) Enqueue(_ context.Context, _ email.EnqueueInput, _ string) error {
-	return nil
+func envDef(name, dflt string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return dflt
 }
 
 func (m *Module) MountRoutes(r chi.Router) {
@@ -117,10 +153,10 @@ func (m *Module) MountRoutes(r chi.Router) {
 	imgHandler := image.NewHandler()
 	pdfHandler := sp3pdf.NewHandler()
 	commentRepo := comment.NewRepository(m.deps.DB)
-	slog.Warn("sp3/comment: mention extraction and email enqueue are stubbed; Task 14 will wire real implementations")
-	// TODO(T14): replace noopMentionRepo{} + noopEnqueuer{} with real mention.Repository + email.Repository.
-	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc, noopMentionRepo{}, noopEnqueuer{}, m.wsSvc)
+	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc, m.mentionRepo, m.emailRepo, m.wsSvc)
 	commentHandler := comment.NewHandler(commentSvc)
+
+	mentionHandler := mention.NewHandler(m.mentionSvc)
 
 	ackRepo := ack.NewRepository(m.deps.DB)
 	ackSvc := ack.NewService(ackRepo, m.docRepo, m.wsSvc)
@@ -145,12 +181,17 @@ func (m *Module) MountRoutes(r chi.Router) {
 			docHandler.MountDocumentRoutes(rr)
 			commentHandler.MountDocumentScoped(rr)
 			ackHandler.MountDocumentScoped(rr)
+			mentionHandler.MountDocumentScoped(rr)
 		})
 
 		// Comment mutation routes (PATCH, DELETE):
 		//   PATCH  /sp3/comment/{cid}
 		//   DELETE /sp3/comment/{cid}
 		commentHandler.MountCommentScoped(r)
+
+		// Mention mark-seen route:
+		//   POST /sp3/mentions/{id}/seen
+		mentionHandler.MountRootScoped(r)
 
 		// Inline image upload + serve:
 		//   POST /sp3/image
@@ -171,6 +212,16 @@ func (m *Module) MountRoutes(r chi.Router) {
 // Mounted paths (relative to caller's router): /verify, /release, /heartbeat.
 func (m *Module) MountInternalRoutes(r chi.Router) {
 	m.collabHandler.Mount(r)
+}
+
+// StartBackground starts long-lived goroutines (email worker etc). Returns a
+// stop function that cancels those goroutines. Should be called once after Boot;
+// defer the returned stop.
+func (m *Module) StartBackground(ctx context.Context) func() {
+	if m.emailWorker == nil {
+		return func() {}
+	}
+	return m.emailWorker.Start(ctx)
 }
 
 func init() { modulekit.Register(New()) }

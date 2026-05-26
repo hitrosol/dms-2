@@ -95,6 +95,19 @@ func main() {
 
 	router.Handle("/*", httpserver.StaticHandler())
 
+	// Start background workers for sp3 module (email outbox flusher, etc).
+	var sp3Stops []func()
+	for _, m := range ordered {
+		if sp3Mod, ok := m.(*sp3.Module); ok {
+			sp3Stops = append(sp3Stops, sp3Mod.StartBackground(ctx))
+		}
+	}
+	defer func() {
+		for _, stop := range sp3Stops {
+			stop()
+		}
+	}()
+
 	srv := httpserver.New(":"+cfg.Port, router, logger)
 
 	// graceful shutdown
