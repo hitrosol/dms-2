@@ -6,19 +6,37 @@ interface Props {
   onPick: (rows: number, cols: number) => void;
   /** Called when user presses Esc. */
   onCancel: () => void;
-  /** Max grid dimensions. Defaults to 8×8. */
-  maxRows?: number;
-  maxCols?: number;
+  /** Initial grid dimensions. Grid auto-expands as cursor approaches edge,
+   *  shrinks back when cursor moves toward origin. Cap at hardMax. */
+  initialRows?: number;
+  initialCols?: number;
+  hardMax?: number;
 }
 
+const CELL = 18;
+const GAP = 2;
+
 /**
- * Notion-style table dimension picker. Renders a maxRows×maxCols grid;
- * hovering a cell highlights all cells from (0,0) up to (row,col) and
- * shows the live "N × M" label. Clicking commits via onPick.
+ * Notion-style table dimension picker. Grid grows (one buffer cell beyond
+ * hover) and shrinks back toward initialRows × initialCols. Outer container
+ * tracks the grid size — popup widens/narrows along with it.
+ *
+ * Mouse position is resolved via container-level mousemove using coordinate
+ * math, so fast cursor moves don't get stuck on cells that haven't re-rendered
+ * yet. The SlashCommand-side Tippy popup is configured with preventOverflow +
+ * flip disabled so the popup stays anchored even as its width changes.
  */
-export function TableSizePicker({ onPick, onCancel, maxRows = 8, maxCols = 8 }: Props) {
+export function TableSizePicker({ onPick, onCancel, initialRows = 6, initialCols = 6, hardMax = 20 }: Props) {
   const [hover, setHover] = useState<{ row: number; col: number } | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+
+  // Grow + shrink. One buffer cell beyond hover; bounded by initial × hardMax.
+  const maxRows = hover
+    ? Math.min(Math.max(initialRows, hover.row + 2), hardMax)
+    : initialRows;
+  const maxCols = hover
+    ? Math.min(Math.max(initialCols, hover.col + 2), hardMax)
+    : initialCols;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -28,37 +46,69 @@ export function TableSizePicker({ onPick, onCancel, maxRows = 8, maxCols = 8 }: 
     return () => window.removeEventListener('keydown', onKey);
   }, [onCancel]);
 
-  const rows = hover ? hover.row + 1 : 0;
-  const cols = hover ? hover.col + 1 : 0;
+  function pickFromEvent(e: React.MouseEvent): { row: number; col: number } | null {
+    const el = gridRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (x < 0 || y < 0) return null;
+    const col = Math.floor(x / (CELL + GAP));
+    const row = Math.floor(y / (CELL + GAP));
+    if (col < 0 || row < 0 || col >= hardMax || row >= hardMax) return null;
+    return { row, col };
+  }
+
+  const onMouseMove = (e: React.MouseEvent) => {
+    const next = pickFromEvent(e);
+    if (!next) return;
+    if (!hover || next.row !== hover.row || next.col !== hover.col) {
+      setHover(next);
+    }
+  };
+
+  const onClick = (e: React.MouseEvent) => {
+    const cell = pickFromEvent(e);
+    if (cell) onPick(cell.row + 1, cell.col + 1);
+  };
+
+  const labelRows = hover ? hover.row + 1 : 0;
+  const labelCols = hover ? hover.col + 1 : 0;
 
   return (
-    <div ref={containerRef} className="p-3 min-w-[200px]">
+    <div className="p-2 inline-block">
       <div className="text-xs font-medium text-foreground mb-1">
-        {rows > 0 ? `${rows} × ${cols}` : 'Pilih ukuran tabel'}
+        {labelRows > 0 ? `${labelRows} × ${labelCols}` : 'Pilih ukuran tabel'}
       </div>
       <div
-        className="inline-grid gap-[2px]"
-        style={{ gridTemplateColumns: `repeat(${maxCols}, 18px)` }}
+        ref={gridRef}
+        className="inline-grid"
+        style={{
+          gridTemplateColumns: `repeat(${maxCols}, ${CELL}px)`,
+          gridAutoRows: `${CELL}px`,
+          gap: `${GAP}px`,
+        }}
+        onMouseMove={onMouseMove}
         onMouseLeave={() => setHover(null)}
+        onClick={onClick}
       >
-        {Array.from({ length: maxRows }, (_, r) => (
-          Array.from({ length: maxCols }, (_, c) => {
-            const isActive = hover != null && r <= hover.row && c <= hover.col;
-            return (
-              <button
-                key={`${r}-${c}`}
-                type="button"
-                onMouseEnter={() => setHover({ row: r, col: c })}
-                onClick={() => onPick(r + 1, c + 1)}
-                className={
-                  'w-[18px] h-[18px] rounded-[3px] border border-border ' +
-                  (isActive ? 'bg-primary' : 'bg-muted hover:bg-accent')
-                }
-                aria-label={`Insert table ${r + 1} × ${c + 1}`}
-              />
-            );
-          })
-        ))}
+        {Array.from({ length: maxRows * maxCols }, (_, i) => {
+          const r = Math.floor(i / maxCols);
+          const c = i % maxCols;
+          const isActive = hover != null && r <= hover.row && c <= hover.col;
+          return (
+            <div
+              key={i}
+              className={
+                'border transition-colors pointer-events-none ' +
+                (isActive
+                  ? 'bg-blue-500 border-blue-600 dark:bg-blue-600 dark:border-blue-500'
+                  : 'bg-slate-100 border-slate-300 dark:bg-slate-800 dark:border-slate-600')
+              }
+              aria-hidden
+            />
+          );
+        })}
       </div>
     </div>
   );

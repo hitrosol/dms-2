@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState, type DragEvent, ty
 import { useEditor, EditorContent, type Editor, type JSONContent } from '@tiptap/react';
 import { editorExtensions } from './extensions';
 import { BubbleToolbar } from './BubbleToolbar';
+import { TableHandles } from './TableHandles';
 import { uploadAndInsert, isAcceptableImage } from './imageUpload';
 import { cn } from '@/lib/utils';
 
@@ -152,6 +153,7 @@ export function EditorChrome({
     <div className={cn('flex flex-col gap-3', className)}>
       {topSlot}
       {editor && <BubbleToolbar editor={editor} />}
+      {editor && <TableHandles editor={editor} />}
       <div
         onDrop={handleDrop}
         onDragOver={handleDragOver}

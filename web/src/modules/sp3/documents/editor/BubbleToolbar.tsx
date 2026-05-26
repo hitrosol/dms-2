@@ -3,8 +3,6 @@ import {
   Bold, Italic, Strikethrough, Code as CodeIcon, Heading1, Heading2, List,
   Link as LinkIcon, Unlink,
   MessageSquarePlus,
-  Rows3, Columns3, Trash2,
-  ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -103,45 +101,8 @@ export function BubbleToolbar({ editor, onAddComment }: Props) {
         )}
       </BubbleMenu>
 
-      {/* Table-specific bubble — only when cursor is inside a table cell. */}
-      <BubbleMenu
-        editor={editor}
-        pluginKey="tableBubble"
-        tippyOptions={{ duration: 100, placement: 'top' }}
-        shouldShow={({ editor }) => editor.isEditable && editor.isActive('table')}
-        className="bg-popover border border-border rounded-md shadow-md flex items-center gap-0.5 p-1"
-      >
-        <button onClick={() => editor.chain().focus().addRowBefore().run()}
-          className={btn(false)} title="Tambah baris di atas">
-          <ArrowUpToLine className="w-3.5 h-3.5" />
-        </button>
-        <button onClick={() => editor.chain().focus().addRowAfter().run()}
-          className={btn(false)} title="Tambah baris di bawah">
-          <ArrowDownToLine className="w-3.5 h-3.5" />
-        </button>
-        <button onClick={() => editor.chain().focus().deleteRow().run()}
-          className={btn(false)} title="Hapus baris">
-          <Rows3 className="w-3.5 h-3.5" />
-        </button>
-        <div className="w-px h-5 bg-border mx-0.5" />
-        <button onClick={() => editor.chain().focus().addColumnBefore().run()}
-          className={btn(false)} title="Tambah kolom di kiri">
-          <ArrowLeftToLine className="w-3.5 h-3.5" />
-        </button>
-        <button onClick={() => editor.chain().focus().addColumnAfter().run()}
-          className={btn(false)} title="Tambah kolom di kanan">
-          <ArrowRightToLine className="w-3.5 h-3.5" />
-        </button>
-        <button onClick={() => editor.chain().focus().deleteColumn().run()}
-          className={btn(false)} title="Hapus kolom">
-          <Columns3 className="w-3.5 h-3.5" />
-        </button>
-        <div className="w-px h-5 bg-border mx-0.5" />
-        <button onClick={() => editor.chain().focus().deleteTable().run()}
-          className={cn(btn(false), 'text-destructive')} title="Hapus tabel">
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </BubbleMenu>
+      {/* Table actions now live in TableHandles (column/row grip overlays).
+          See web/src/modules/sp3/documents/editor/TableHandles.tsx. */}
     </>
   );
 }

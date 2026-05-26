@@ -259,6 +259,14 @@ export const SlashCommand = Extension.create({
                 interactive: true,
                 trigger: 'manual',
                 placement: 'bottom-start',
+                // Disable auto-reposition so the picker grid doesn't shift
+                // under the cursor when its container resizes during hover.
+                popperOptions: {
+                  modifiers: [
+                    { name: 'flip', enabled: false },
+                    { name: 'preventOverflow', enabled: false },
+                  ],
+                },
               });
             },
             onUpdate: (props) => {
