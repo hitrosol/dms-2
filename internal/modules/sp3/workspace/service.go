@@ -186,3 +186,10 @@ func (s *Service) ListMentionable(ctx context.Context, workspaceID, callerUserID
 func (s *Service) IsWorkspaceMember(ctx context.Context, workspaceID, userID int64) (bool, error) {
 	return s.repo.IsMember(ctx, workspaceID, userID)
 }
+
+// ResolveRoleMembers returns distinct user_ids holding `role` in workspace.
+// Thin wrapper over Repository.ListRoleMembers — caller is trusted (internal
+// recipient resolution), no auth gate.
+func (s *Service) ResolveRoleMembers(ctx context.Context, workspaceID int64, role string) ([]int64, error) {
+	return s.repo.ListRoleMembers(ctx, workspaceID, role)
+}

@@ -358,6 +358,35 @@ func (r *Repository) ResolveUserRoles(ctx context.Context, workspaceID, userID i
 	return roles, rows.Err()
 }
 
+// ListRoleMembers returns distinct user_ids that have `role` in the workspace,
+// expanding `principal_type='team'` grants to their members. Used by the
+// F15 workflow notifier and other recipient-fanout flows.
+func (r *Repository) ListRoleMembers(ctx context.Context, workspaceID int64, role string) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT principal_id AS user_id
+		  FROM sp3_workspace_role_assignment
+		 WHERE workspace_id = $1 AND role = $2 AND principal_type = 'user'
+		UNION
+		SELECT tm.user_id
+		  FROM sp3_workspace_role_assignment ra
+		  JOIN sp3_team_member tm ON tm.team_id = ra.principal_id
+		 WHERE ra.workspace_id = $1 AND ra.role = $2 AND ra.principal_type = 'team'`,
+		workspaceID, role)
+	if err != nil {
+		return nil, fmt.Errorf("list role members: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var u int64
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
