@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { fetchDocument, deleteDocument } from '@/api/sp3-document';
 import { createComment } from '@/api/sp3-comment';
 import type { JsonDoc } from './comments/types';
-import { CommentsPanel } from './comments/CommentsPanel';
+import { CommentMarginRail } from './comments/CommentMarginRail';
+import { CommentSidebar } from './comments/CommentSidebar';
 import { InlineCommentComposer } from './comments/InlineCommentComposer';
 import { useCommentsSync } from './comments/useCommentsSync';
 import { ApiError } from '@/api/types';
@@ -345,18 +346,26 @@ export function DocumentPageCollab() {
             lockedByStatus={isStatusLocked}
           />
         </Card>
+        {/* Margin rail — always rendered to reserve column; hidden when sidebar open */}
+        <CommentMarginRail
+          docId={documentId}
+          workspaceId={workspaceId}
+          currentUserId={user?.id ?? 0}
+          canWrite={writable}
+          editor={editor}
+          hidden={commentsOpen}
+        />
+
         {commentsOpen && (
-          <div className="w-96 shrink-0 sticky top-4 self-start max-h-[calc(100vh-2rem)] rounded-md overflow-hidden border">
-            <CommentsPanel
-              open={commentsOpen}
-              onClose={() => setCommentsOpen(false)}
-              docId={documentId}
-              currentUserId={user?.id ?? 0}
-              canWrite={writable}
-              onSelectAnchor={handleSelectAnchor}
-              isAnchorAlive={isAnchorAlive}
-            />
-          </div>
+          <CommentSidebar
+            docId={documentId}
+            workspaceId={workspaceId}
+            currentUserId={user?.id ?? 0}
+            canWrite={writable}
+            isAnchorAlive={isAnchorAlive}
+            onClose={() => setCommentsOpen(false)}
+            onSelectAnchor={handleSelectAnchor}
+          />
         )}
       </div>
 
