@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/core';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { ChevronLeft, MessageSquare, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -65,6 +65,24 @@ export function DocumentPageCollab() {
     queryFn: () => fetchDocument(documentId),
     enabled: !Number.isNaN(documentId) && allowedView,
   });
+
+  const location = useLocation();
+  const pendingTemplateBody = (location.state as { applyTemplateBody?: unknown } | null)?.applyTemplateBody ?? null;
+  const [templateApplied, setTemplateApplied] = useState(false);
+
+  const maybeApplyTemplate = useCallback((ed: Editor) => {
+    if (!pendingTemplateBody || templateApplied) return;
+    if (!ed.isEmpty) {
+      // Doc already has content (e.g., user navigated back). Don't overwrite.
+      setTemplateApplied(true);
+      nav(location.pathname, { replace: true, state: null });
+      return;
+    }
+    ed.commands.setContent(pendingTemplateBody as never, false);
+    setTemplateApplied(true);
+    // Clear router state so refresh / back-nav doesn't re-apply the template.
+    nav(location.pathname, { replace: true, state: null });
+  }, [pendingTemplateBody, templateApplied, nav, location.pathname]);
 
   const [collabStatus, setCollabStatus] = useState<CollabStatus>({ status: 'loading' });
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -347,7 +365,7 @@ export function DocumentPageCollab() {
             currentUser={{ id: user?.id ?? 0, name: user?.username ?? 'Pengguna' }}
             workspaceId={workspaceId}
             onCollabStatus={setCollabStatus}
-            onEditorReady={setEditor}
+            onEditorReady={(ed) => { setEditor(ed); maybeApplyTemplate(ed); }}
             onAddComment={handleAddComment}
             lockedByStatus={isStatusLocked}
           />
