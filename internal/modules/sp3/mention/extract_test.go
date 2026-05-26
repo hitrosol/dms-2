@@ -51,8 +51,23 @@ func TestExtractSnippet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if s != "Halo @sari tolong cek @budi" {
+	if s != "Halo @sari tolong cek @budi\n@sari" {
 		t.Fatalf("snippet=%q", s)
+	}
+}
+
+func TestExtractSnippet_MultiParagraph(t *testing.T) {
+	body := `{"type":"doc","content":[
+	  {"type":"paragraph","content":[{"type":"text","text":"Lihat progress minggu ini."}]},
+	  {"type":"paragraph","content":[{"type":"mention","attrs":{"user_id":7,"label":"reviewer"}},{"type":"text","text":" cek ini"}]}
+	]}`
+	s, err := ExtractSnippet([]byte(body), 200)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	want := "Lihat progress minggu ini.\n@reviewer cek ini"
+	if s != want {
+		t.Fatalf("snippet=%q want %q", s, want)
 	}
 }
 

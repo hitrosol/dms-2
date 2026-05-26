@@ -78,9 +78,11 @@ func ExtractSnippet(body []byte, max int) (string, error) {
 			walk(c)
 		}
 	}
-	// Only walk the first top-level block to produce a single-paragraph snippet.
-	if len(rawDoc.Content) > 0 {
-		walk(rawDoc.Content[0])
+	for i, c := range rawDoc.Content {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		walk(c)
 	}
 
 	s := b.String()
