@@ -1,0 +1,28 @@
+import { ApiError, ApiErrorBody } from './types';
+
+export interface SearchHit {
+  document_id: number;
+  title: string;
+  type: string;
+  document_number: string | null;
+  status: string;
+  snippet: string;
+  has_pdf: boolean;
+  rank: number;
+}
+
+export async function searchWorkspace(workspaceId: number, q: string, opts: { type?: string; limit?: number } = {}): Promise<SearchHit[]> {
+  const params = new URLSearchParams({ q });
+  if (opts.type) params.set('type', opts.type);
+  if (opts.limit) params.set('limit', String(opts.limit));
+  const res = await fetch(`/api/v1/sp3/workspace/${workspaceId}/search?${params}`, {
+    credentials: 'same-origin',
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const body = (json as { error: ApiErrorBody }).error
+      ?? { code: 'UNKNOWN', message: 'unknown error' };
+    throw new ApiError(res.status, body);
+  }
+  return (json as { data: SearchHit[] }).data ?? [];
+}
