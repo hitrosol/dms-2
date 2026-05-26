@@ -8,6 +8,7 @@ import (
 	"context"
 	"embed"
 	"io/fs"
+	"log/slog"
 
 	"github.com/go-chi/chi/v5"
 
@@ -101,6 +102,8 @@ func (m *Module) MountRoutes(r chi.Router) {
 	imgHandler := image.NewHandler()
 	pdfHandler := sp3pdf.NewHandler()
 	commentRepo := comment.NewRepository(m.deps.DB)
+	slog.Warn("sp3/comment: mention extraction and email enqueue are stubbed; Task 14 will wire real implementations")
+	// TODO(T14): replace noopMentionRepo{} + noopEnqueuer{} with real mention.Repository + email.Repository.
 	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc, noopMentionRepo{}, noopEnqueuer{}, m.wsSvc)
 	commentHandler := comment.NewHandler(commentSvc)
 

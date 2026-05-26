@@ -87,7 +87,7 @@ const deletedBodyJSON = `{"type":"doc","content":[{"type":"paragraph","content":
 func (r *Repository) SoftDelete(ctx context.Context, id int64) error {
 	tag, err := r.db.Exec(ctx, `
 		UPDATE sp3_comment
-		   SET deleted_at = NOW(), body_json = $2::jsonb
+		   SET deleted_at = NOW(), edited_at = NOW(), body_json = $2::jsonb
 		 WHERE id = $1 AND deleted_at IS NULL`, id, deletedBodyJSON)
 	if err != nil { return fmt.Errorf("soft-delete: %w", err) }
 	if tag.RowsAffected() == 0 { return ErrNotFound }

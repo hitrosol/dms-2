@@ -1,6 +1,7 @@
 package comment
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,9 +70,8 @@ func (s *Service) requireCommenter(ctx context.Context, docID, userID int64) (*d
 	return doc, tier, nil
 }
 
-// validateProseDoc rejects bodies that don't conform to {type:"doc", content:[...]}
-// or exceed 64KB. We don't enforce the full schema — TipTap can produce many
-// node types and we're tolerant. Just enough to keep junk out of the DB.
+// validateProseDoc rejects bodies that don't conform to {type:"doc", content:[non-empty]}
+// or exceed 64KB. Keeps junk out of the DB without enforcing TipTap's full schema.
 func validateProseDoc(raw json.RawMessage) error {
 	if len(raw) > 64*1024 {
 		return fmt.Errorf("body too large")
@@ -79,14 +79,23 @@ func validateProseDoc(raw json.RawMessage) error {
 	if len(raw) == 0 {
 		return fmt.Errorf("body required")
 	}
+	// Reject literal JSON null.
+	trimmed := bytes.TrimSpace(raw)
+	if string(trimmed) == "null" {
+		return fmt.Errorf("body required")
+	}
 	var doc struct {
-		Type string `json:"type"`
+		Type    string            `json:"type"`
+		Content []json.RawMessage `json:"content"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return fmt.Errorf("not json")
 	}
 	if doc.Type != "doc" {
 		return fmt.Errorf(`root type must be "doc"`)
+	}
+	if len(doc.Content) == 0 {
+		return fmt.Errorf("body content required")
 	}
 	return nil
 }
@@ -133,7 +142,14 @@ func (s *Service) applyMentions(ctx context.Context, doc *document.Document, com
 	valid := make([]int64, 0, len(ids))
 	for _, uid := range ids {
 		ok, err := s.wsLookup.IsWorkspaceMember(ctx, doc.WorkspaceID, uid)
-		if err == nil && ok { valid = append(valid, uid) }
+		if err != nil {
+			slog.Warn("mention: workspace member lookup failed",
+				"workspace_id", doc.WorkspaceID, "user_id", uid, "err", err)
+			continue
+		}
+		if ok {
+			valid = append(valid, uid)
+		}
 	}
 	by := byUser
 	added, _, err := s.mentions.Apply(ctx, doc.ID, mention.SourceComment, commentID, valid, &by)
