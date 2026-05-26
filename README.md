@@ -77,6 +77,7 @@ the collab container, and the Go server.
 | `AUTO_SNAPSHOT_QUIET_MS` | `300000` | Per-doc debounce: a snapshot fires this many ms after the last `onChange`. Set to e.g. `10000` in dev to verify the auto-snapshot loop quickly. |
 | `STATE_CACHE_UPDATES_BATCH` | `50` | Op-log entries between Yjs state-cache refreshes (affects load performance, not correctness). |
 | `STATE_CACHE_SECONDS_BATCH` | `30` | Same, time-based ceiling. |
+| `MENTION_DEBOUNCE_MS` | `15000` | Debounce before the sidecar propagates doc-body `@mention` diffs to Go for email processing. See [Comments — @mention](#comments--margin-layout--mention-f7-refreshed). |
 
 Both are wired through `docker-compose.yml` — set them in your shell or
 `.env` before `docker compose up` and they propagate.
@@ -138,6 +139,29 @@ Unlocks downstream features F13 (ack), F14 (extended audit), F15 (workflow email
   - `AckChip` — compact "N/M sudah baca" pill in the document header; hidden when there's no approved version yet, emerald-tinted with ✓ when the caller has acked the latest.
   - `AckButton` — prominent CTA at the bottom of the user-biasa published view; turns into a confirmation banner with timestamp + Batalkan once acked.
   - `AckPanel` — side sheet opened from the chip. Biasa users see only the acknowledged list; owners (drafter/reviewer/approver/admin_sp3) get three tabs — Sudah (with timestamps), Belum, and Per-versi (chronological with rolled-up counts, latest highlighted).
+
+## Comments — margin layout + @mention (F7, refreshed)
+
+Comments now live in a right-margin rail beside the text they reference (Google-Docs style). Click the comment toolbar icon to open a sidebar with the full list — filterable by status (`Semua` / `Open` / `Resolved`) and `Untuk saya` (mentions of the current user). Comments whose anchored text is deleted appear in the sidebar's **Original Content Deleted** section. Resolved comments disappear from the margin but remain in the sidebar.
+
+### @mention
+
+Type `@` in either the document body or any comment composer to mention a workspace member. The mention is a TipTap node, persisted in Yjs (document body) or in `body_json` (comments). Mentioned users see them in the sidebar's `Untuk saya` filter and receive an email notification (when SMTP is configured).
+
+Multiple mentions to the same recipient within `EMAIL_COALESCE_WINDOW_SEC` (default 60s) collapse into a single summary email.
+
+### Email infrastructure
+
+The same outbox (`sp3_email_outbox`) + worker also serves future workflow emails (F15). Set `SMTP_*` env vars to enable delivery; with `SMTP_HOST` empty the worker logs `[email noop]` and marks rows as sent — useful for dev.
+
+### Tunable env
+
+| Var | Default | What it does |
+|---|---|---|
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_TLS` | (see `.env.example`) | SMTP credentials. Empty `SMTP_HOST` = dev noop. |
+| `EMAIL_WORKER_INTERVAL_SEC` | `5` | How often the worker polls the outbox. |
+| `EMAIL_COALESCE_WINDOW_SEC` | `60` | Coalesce window before sending — also acts as a min-delay before any email leaves. |
+| `MENTION_DEBOUNCE_MS` | `15000` | Sidecar debounce before propagating doc-body mention diffs to Go. Also listed in [Sidecar tuning](#sidecar-tuning-optional). |
 
 ## Tests
 
