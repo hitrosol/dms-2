@@ -5,6 +5,7 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { collabExtensions } from './extensions';
 import { BubbleToolbar } from './BubbleToolbar';
 import { TableHandles } from './TableHandles';
+import { BlockDragHandle } from './BlockDragHandle';
 import { uploadAndInsert, isAcceptableImage } from './imageUpload';
 import { useCollabDoc, type CollabStatus } from './useCollabDoc';
 import { cn } from '@/lib/utils';
@@ -180,6 +181,7 @@ function ReadyEditor({ doc, provider, editable, currentUser, workspaceId, classN
           BubbleMenu.shouldShow already honors editor.isEditable. */}
       {editor && <BubbleToolbar editor={editor} onAddComment={onAddComment} />}
       {editor && <TableHandles editor={editor} />}
+      {editor && <BlockDragHandle editor={editor} />}
       <div
         onDrop={editable ? handleDrop : undefined}
         onDragOver={editable ? handleDragOver : undefined}

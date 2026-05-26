@@ -3,6 +3,7 @@ import { useEditor, EditorContent, type Editor, type JSONContent } from '@tiptap
 import { editorExtensions } from './extensions';
 import { BubbleToolbar } from './BubbleToolbar';
 import { TableHandles } from './TableHandles';
+import { BlockDragHandle } from './BlockDragHandle';
 import { uploadAndInsert, isAcceptableImage } from './imageUpload';
 import { cn } from '@/lib/utils';
 
@@ -154,6 +155,7 @@ export function EditorChrome({
       {topSlot}
       {editor && <BubbleToolbar editor={editor} />}
       {editor && <TableHandles editor={editor} />}
+      {editor && <BlockDragHandle editor={editor} />}
       <div
         onDrop={handleDrop}
         onDragOver={handleDragOver}
