@@ -11,7 +11,8 @@ import (
 type Kind string
 
 const (
-	KindMention Kind = "mention"
+	KindMention  Kind = "mention"
+	KindWorkflow Kind = "workflow"
 )
 
 // Outbox is the persisted shape for one row in sp3_email_outbox. Created via
