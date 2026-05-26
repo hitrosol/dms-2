@@ -5,6 +5,7 @@ package analytics_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,35 @@ func insertDoc(t *testing.T, pool *pgxpool.Pool, wsID int64, title, docType, sta
 		`INSERT INTO sp3_document (workspace_id, title, type, status, created_at)
 		 VALUES ($1,$2,$3,$4, now()) RETURNING id`, wsID, title, docType, status).Scan(&id))
 	return id
+}
+
+func TestRepo_LoadWorkflow(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+	uid, wsID := seedUserWs(t, pool)
+
+	docID := insertDoc(t, pool, wsID, "A", "sop", "approved")
+	// transition snapshot 5 days ago marks "doc A approved"
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sp3_document_snapshot
+			(document_id, taken_by, taken_at, kind, workflow_status, yjs_state, content_json)
+		VALUES ($1,$2, now() - interval '5 days', 'transition', 'approved', E'\\x00', '{}')
+	`, docID, uid)
+	require.NoError(t, err)
+
+	repo := analytics.NewRepository(pool)
+	w, err := repo.LoadWorkflow(ctx, analytics.QueryParams{
+		WorkspaceIDs: []int64{wsID},
+		From:         time.Now().Add(-30 * 24 * time.Hour),
+		To:           time.Now(),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, w.AvgDaysToApproval)
+	require.Len(t, w.ApprovedPerDay, 1)
+	require.Equal(t, 1, w.ApprovedPerDay[0].Count)
+	require.Len(t, w.TopApprovers, 1)
+	require.Equal(t, uid, w.TopApprovers[0].UserID)
+	require.Equal(t, 1, w.TopApprovers[0].Count)
 }
 
 func TestRepo_LoadCounts(t *testing.T) {
