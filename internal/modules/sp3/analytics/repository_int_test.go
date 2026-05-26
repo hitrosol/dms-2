@@ -136,3 +136,32 @@ func TestRepo_LoadAck(t *testing.T) {
 	require.Equal(t, wsID, a.PerWorkspace[0].WorkspaceID)
 	require.Equal(t, 1, a.PerWorkspace[0].DocCount)
 }
+
+func TestRepo_LoadActivity(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+	uid, wsID := seedUserWs(t, pool)
+
+	// Seed 3 audit rows: 2 doc.create, 1 comment.create
+	for _, action := range []string{"doc.create", "doc.create", "comment.create"} {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO sp3_audit_log (actor_user_id, actor_username, workspace_id, action, success)
+			VALUES ($1, 'u', $2, $3, true)
+		`, uid, wsID, action)
+		require.NoError(t, err)
+	}
+
+	repo := analytics.NewRepository(pool)
+	a, err := repo.LoadActivity(ctx, analytics.QueryParams{
+		WorkspaceIDs: []int64{wsID},
+		From:         time.Now().Add(-1 * time.Hour),
+		To:           time.Now().Add(1 * time.Hour),
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, a.ByCategory["doc"])
+	require.Equal(t, 1, a.ByCategory["comment"])
+	require.Len(t, a.PerDay, 1)
+	require.Equal(t, 3, a.PerDay[0].Count)
+	require.Len(t, a.TopContributors, 1)
+	require.Equal(t, 3, a.TopContributors[0].Count)
+}

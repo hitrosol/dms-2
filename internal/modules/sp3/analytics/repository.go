@@ -280,3 +280,68 @@ func (r *Repository) LoadAck(ctx context.Context, p QueryParams) (Ack, error) {
 
 	return out, nil
 }
+
+// LoadActivity aggregates sp3_audit_log rows in the date window.
+func (r *Repository) LoadActivity(ctx context.Context, p QueryParams) (Activity, error) {
+	out := Activity{
+		PerDay:          []DayCount{},
+		ByCategory:      map[string]int{},
+		TopContributors: []NamedCount{},
+	}
+	if len(p.WorkspaceIDs) == 0 {
+		return out, nil
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT to_char(date_trunc('day', occurred_at), 'YYYY-MM-DD'),
+		       COUNT(*)
+		FROM sp3_audit_log
+		WHERE workspace_id = ANY($1)
+		  AND occurred_at >= $2 AND occurred_at < $3
+		GROUP BY date_trunc('day', occurred_at)
+		ORDER BY date_trunc('day', occurred_at)
+	`, p.WorkspaceIDs, p.From, p.To)
+	if err != nil { return out, fmt.Errorf("activity per_day: %w", err) }
+	for rows.Next() {
+		var d DayCount
+		if err := rows.Scan(&d.Date, &d.Count); err != nil { rows.Close(); return out, err }
+		out.PerDay = append(out.PerDay, d)
+	}
+	rows.Close()
+
+	rows, err = r.db.Query(ctx, `
+		SELECT split_part(action, '.', 1) AS cat, COUNT(*)
+		FROM sp3_audit_log
+		WHERE workspace_id = ANY($1)
+		  AND occurred_at >= $2 AND occurred_at < $3
+		GROUP BY split_part(action, '.', 1)
+	`, p.WorkspaceIDs, p.From, p.To)
+	if err != nil { return out, fmt.Errorf("activity by_category: %w", err) }
+	for rows.Next() {
+		var cat string; var n int
+		if err := rows.Scan(&cat, &n); err != nil { rows.Close(); return out, err }
+		out.ByCategory[cat] = n
+	}
+	rows.Close()
+
+	rows, err = r.db.Query(ctx, `
+		SELECT a.actor_user_id, COALESCE(a.actor_username, u.username, '?'), COUNT(*) AS n
+		FROM sp3_audit_log a
+		LEFT JOIN core_user u ON u.id = a.actor_user_id
+		WHERE a.workspace_id = ANY($1)
+		  AND a.occurred_at >= $2 AND a.occurred_at < $3
+		  AND a.actor_user_id IS NOT NULL
+		GROUP BY a.actor_user_id, a.actor_username, u.username
+		ORDER BY n DESC, a.actor_user_id
+		LIMIT 5
+	`, p.WorkspaceIDs, p.From, p.To)
+	if err != nil { return out, fmt.Errorf("activity top_contributors: %w", err) }
+	for rows.Next() {
+		var nc NamedCount
+		if err := rows.Scan(&nc.UserID, &nc.Username, &nc.Count); err != nil { rows.Close(); return out, err }
+		out.TopContributors = append(out.TopContributors, nc)
+	}
+	rows.Close()
+
+	return out, nil
+}
