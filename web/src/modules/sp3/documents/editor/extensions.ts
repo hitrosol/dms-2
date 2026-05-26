@@ -51,6 +51,7 @@ export const editorExtensions = [
   PDFNode,
   CommentMark,
   DiffNew,
+  configureSP3Mention(() => 0),
 ];
 
 // For collab mode, History must be disabled — Yjs owns undo/redo through

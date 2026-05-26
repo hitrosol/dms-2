@@ -7,7 +7,7 @@ import { listMentionable, type MentionableUser } from '@/api/sp3-mentionable';
 
 interface ListProps {
   items: MentionableUser[];
-  command: (attrs: { id: number; label: string }) => void;
+  command: (attrs: { user_id: number; label: string }) => void;
 }
 
 export interface SuggestionListHandle {
@@ -30,7 +30,7 @@ const SuggestionList = forwardRef<SuggestionListHandle, ListProps>(({ items, com
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
         const it = items[idx];
-        if (it) command({ id: it.user_id, label: it.username });
+        if (it) command({ user_id: it.user_id, label: it.username });
         return true;
       }
       return false;
@@ -46,7 +46,7 @@ const SuggestionList = forwardRef<SuggestionListHandle, ListProps>(({ items, com
           <button
             key={u.user_id}
             type="button"
-            onClick={() => command({ id: u.user_id, label: u.username })}
+            onClick={() => command({ user_id: u.user_id, label: u.username })}
             className={
               'w-full text-left rounded-sm px-2 py-1 text-sm ' +
               (i === idx ? 'bg-accent' : 'hover:bg-accent/60')
@@ -85,7 +85,7 @@ export function makeMentionSuggestion(workspaceIdProvider: () => number) {
           component = new ReactRenderer(SuggestionList, {
             props: {
               items: props.items,
-              command: (a: { id: number; label: string }) => props.command({ id: a.id, label: a.label }),
+              command: (a: { user_id: number; label: string }) => props.command({ user_id: a.user_id, label: a.label }),
             },
             editor: props.editor,
           });
@@ -104,7 +104,7 @@ export function makeMentionSuggestion(workspaceIdProvider: () => number) {
         onUpdate(props: SuggestionProps<MentionableUser>) {
           component?.updateProps({
             items: props.items,
-            command: (a: { id: number; label: string }) => props.command({ id: a.id, label: a.label }),
+            command: (a: { user_id: number; label: string }) => props.command({ user_id: a.user_id, label: a.label }),
           });
           if (props.clientRect) popup?.setProps({ getReferenceClientRect: props.clientRect as () => DOMRect });
         },

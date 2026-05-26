@@ -346,15 +346,16 @@ export function DocumentPageCollab() {
             lockedByStatus={isStatusLocked}
           />
         </Card>
-        {/* Margin rail — always rendered to reserve column; hidden when sidebar open */}
-        <CommentMarginRail
-          docId={documentId}
-          workspaceId={workspaceId}
-          currentUserId={user?.id ?? 0}
-          canWrite={writable}
-          editor={editor}
-          hidden={commentsOpen}
-        />
+        {!commentsOpen && (
+          <CommentMarginRail
+            docId={documentId}
+            workspaceId={workspaceId}
+            currentUserId={user?.id ?? 0}
+            canWrite={writable}
+            editor={editor}
+            hidden={false}
+          />
+        )}
 
         {commentsOpen && (
           <CommentSidebar
