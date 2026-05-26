@@ -1,10 +1,10 @@
 import { Node } from '@tiptap/core';
+import { ReactNodeViewRenderer } from '@tiptap/react';
+import { ColumnsNodeView } from './ColumnsNodeView';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     sp3Columns: {
-      /** Insert a new columns block with N equal-width columns at the cursor.
-       *  N must be 2, 3, or 4 — schema enforces. */
       insertColumns: (count: 2 | 3 | 4) => ReturnType;
     };
   }
@@ -13,7 +13,6 @@ declare module '@tiptap/core' {
 export const ColumnsNode = Node.create({
   name: 'columns',
   group: 'block',
-  // ProseMirror schema constraint: 2 to 4 column children required.
   content: 'column{2,4}',
   defining: true,
   selectable: false,
@@ -28,6 +27,10 @@ export const ColumnsNode = Node.create({
       { ...HTMLAttributes, 'data-sp3-columns': '', class: 'sp3-columns' },
       0,
     ];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(ColumnsNodeView);
   },
 
   addCommands() {
