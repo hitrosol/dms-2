@@ -46,7 +46,6 @@ export function TemplateGalleryPage() {
   const [filter, setFilter] = useState<TypeFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Template | null>(null);
-  const [previewing, setPreviewing] = useState<Template | null>(null);
 
   const query = useQuery({
     queryKey: ['sp3-templates', workspaceId, filter === 'all' ? null : filter],
@@ -67,10 +66,6 @@ export function TemplateGalleryPage() {
   });
 
   const handleCardClick = (t: Template) => {
-    if (t.workspace_id == null) {
-      setPreviewing(t);
-      return;
-    }
     nav(`/sp3/workspaces/${workspaceId}/templates/${t.id}`);
   };
 
@@ -148,10 +143,6 @@ export function TemplateGalleryPage() {
             setPendingDelete(null);
           }
         }}
-      />
-      <PreviewDialog
-        template={previewing}
-        onOpenChange={(o) => { if (!o) setPreviewing(null); }}
       />
     </PageContainer>
   );
@@ -267,26 +258,3 @@ function CreateTemplateDialog({
   );
 }
 
-function PreviewDialog({
-  template, onOpenChange,
-}: {
-  template: Template | null;
-  onOpenChange: (o: boolean) => void;
-}) {
-  return (
-    <Dialog open={template != null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{template?.name}</DialogTitle>
-          <DialogDescription>Template bawaan (read-only)</DialogDescription>
-        </DialogHeader>
-        <pre className="text-xs bg-muted p-3 rounded max-h-96 overflow-auto">
-          {template ? JSON.stringify(template.body_json, null, 2) : ''}
-        </pre>
-        <DialogFooter>
-          <Button type="button" onClick={() => onOpenChange(false)}>Tutup</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}

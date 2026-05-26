@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -167,31 +167,42 @@ export function Sp3Sidebar() {
         )}
 
         {SECTION_ORDER.map((key) => (
-          <Section
-            key={key}
-            label={SECTION_LABELS[key]}
-            expanded={state.sections[key]}
-            onToggle={() => toggleSection(key)}
-            withStar={key === 'favorites'}
-          >
-            {buckets[key].length === 0 ? (
-              <div className="px-6 py-1 text-xs text-muted-foreground italic">
-                {key === 'favorites' ? 'Belum ada favorit' : 'Belum ada workspace'}
-              </div>
-            ) : (
-              buckets[key].map((w) => (
-                <WorkspaceRow
-                  key={`${key}-${w.id}`}
-                  ws={w}
-                  active={activeWorkspaceId === w.id}
-                  expanded={state.expandedWorkspaceIds.includes(w.id)}
-                  onToggleExpand={() => toggleWorkspaceExpand(w.id)}
-                  onToggleFavorite={() => favoriteMut.mutate(w)}
-                  onAskDelete={() => setPendingDelete({ id: w.id, name: w.name })}
-                />
-              ))
+          <Fragment key={key}>
+            <Section
+              label={SECTION_LABELS[key]}
+              expanded={state.sections[key]}
+              onToggle={() => toggleSection(key)}
+              withStar={key === 'favorites'}
+            >
+              {buckets[key].length === 0 ? (
+                <div className="px-6 py-1 text-xs text-muted-foreground italic">
+                  {key === 'favorites' ? 'Belum ada favorit' : 'Belum ada workspace'}
+                </div>
+              ) : (
+                buckets[key].map((w) => (
+                  <WorkspaceRow
+                    key={`${key}-${w.id}`}
+                    ws={w}
+                    active={activeWorkspaceId === w.id}
+                    expanded={state.expandedWorkspaceIds.includes(w.id)}
+                    onToggleExpand={() => toggleWorkspaceExpand(w.id)}
+                    onToggleFavorite={() => favoriteMut.mutate(w)}
+                    onAskDelete={() => setPendingDelete({ id: w.id, name: w.name })}
+                  />
+                ))
+              )}
+            </Section>
+            {key === 'favorites' && (
+              <TemplateNavLink
+                activeWorkspaceId={activeWorkspaceId}
+                fallbackWorkspaceId={
+                  workspacesQuery.data && workspacesQuery.data.length > 0
+                    ? workspacesQuery.data[0].id
+                    : null
+                }
+              />
             )}
-          </Section>
+          </Fragment>
         ))}
 
         <div className="px-4 mt-4">
@@ -216,6 +227,30 @@ export function Sp3Sidebar() {
         onConfirm={() => pendingDelete && deleteMut.mutate(pendingDelete.id)}
       />
     </aside>
+  );
+}
+
+// ── Template nav link ───────────────────────────────────────────────────
+
+function TemplateNavLink({
+  activeWorkspaceId,
+  fallbackWorkspaceId,
+}: {
+  activeWorkspaceId: number | null;
+  fallbackWorkspaceId: number | null;
+}) {
+  const wsId = activeWorkspaceId ?? fallbackWorkspaceId;
+  if (wsId == null) return null;
+  return (
+    <div className="mb-2 px-2">
+      <Link
+        to={`/sp3/workspaces/${wsId}/templates`}
+        className="flex items-center gap-2 px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground hover:bg-muted/50 rounded transition-colors"
+      >
+        <FileText className="w-3 h-3" />
+        <span>TEMPLATE</span>
+      </Link>
+    </div>
   );
 }
 
@@ -314,9 +349,6 @@ function WorkspaceRow({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => nav(`/sp3/workspaces/${ws.id}/settings`)}>
               <EditIcon className="w-4 h-4 mr-2" /> Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => nav(`/sp3/workspaces/${ws.id}/templates`)}>
-              <FileText className="w-4 h-4 mr-2" /> Template
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
