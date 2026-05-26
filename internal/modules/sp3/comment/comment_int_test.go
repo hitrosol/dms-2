@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	_ "dms-2/internal/modules/sp3"
+	"dms-2/internal/modules/sp3/audit"
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/email"
@@ -73,6 +74,7 @@ func TestCommentService_CreateListResolveSoftDelete(t *testing.T) {
 		noopMentionRepo{},
 		&recordingEnqueuer{},
 		workspace.NewService(workspace.NewRepository(pool), nil),
+		nil,
 	)
 
 	anchorID := "11111111-2222-3333-4444-555555555555"
@@ -135,6 +137,7 @@ func TestCommentService_UserBiasaRejected(t *testing.T) {
 		noopMentionRepo{},
 		&recordingEnqueuer{},
 		workspace.NewService(workspace.NewRepository(pool), nil),
+		nil,
 	)
 
 	anchorID := "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -196,6 +199,7 @@ func TestService_Create_ExtractsMentions(t *testing.T) {
 		mRepo,
 		rec,
 		wsSvc,
+		nil,
 	)
 
 	body := json.RawMessage(fmt.Sprintf(
@@ -220,4 +224,108 @@ func TestService_Create_ExtractsMentions(t *testing.T) {
 	// Verify email enqueue was called for the mentioned user
 	require.Len(t, rec.calls, 1)
 	require.Equal(t, mentionedUserID, rec.calls[0].ToUserID)
+}
+
+// commentAuditAdapter bridges audit.Service → comment.AuditLogger (test-local copy).
+type commentAuditAdapter struct{ svc *audit.Service }
+
+func (a commentAuditAdapter) Log(ctx context.Context, e comment.AuditEntry) {
+	a.svc.Log(ctx, audit.Entry{
+		WorkspaceID: e.WorkspaceID, DocumentID: e.DocumentID,
+		Action: e.Action, TargetKind: e.TargetKind, TargetID: e.TargetID,
+		Metadata: e.Metadata, Success: e.Success, ErrorMessage: e.ErrorMessage,
+	})
+}
+
+func TestCommentService_AuditRowsForLifecycle(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+
+	// Seed minimal workspace + user + doc
+	var partnerID, userID, wsID, docID int64
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO core_partner (kind, name) VALUES ('person', 'AuditU') RETURNING id`).Scan(&partnerID))
+	require.NoError(t, pool.QueryRow(ctx, `
+		INSERT INTO core_user (partner_id, username, password_hash, must_change_password)
+		VALUES ($1, 'audit_user', 'x', false) RETURNING id`, partnerID).Scan(&userID))
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO sp3_workspace (name, slug) VALUES ('aw', 'aw') RETURNING id`).Scan(&wsID))
+	require.NoError(t, pool.QueryRow(ctx, `
+		INSERT INTO sp3_document (workspace_id, title, type)
+		VALUES ($1, 'ad', 'sop') RETURNING id`, wsID).Scan(&docID))
+
+	// Grant drafter role (needed for comment.create permission)
+	_, err := pool.Exec(ctx, `
+		INSERT INTO sp3_workspace_role_assignment (workspace_id, role, principal_type, principal_id)
+		VALUES ($1, 'drafter', 'user', $2)`, wsID, userID)
+	require.NoError(t, err)
+
+	auditRepo := audit.NewRepository(pool)
+	auditSvc := audit.NewService(auditRepo, nil)
+
+	wsSvc := workspace.NewService(workspace.NewRepository(pool), nil)
+	svc := comment.NewService(
+		comment.NewRepository(pool),
+		document.NewRepository(pool),
+		wsSvc,
+		noopMentionRepo{},
+		&recordingEnqueuer{},
+		wsSvc,
+		commentAuditAdapter{svc: auditSvc},
+	)
+
+	// 1. create
+	anchorID := "aaaaaaaa-bbbb-cccc-dddd-ffffffffffff"
+	anchorQuote := "some text"
+	c, err := svc.Create(ctx, docID, userID, comment.CreateInput{
+		AnchorID: &anchorID, AnchorQuote: &anchorQuote,
+		BodyJSON: textDoc("audit test comment"),
+	})
+	require.NoError(t, err)
+
+	// 2. resolve
+	_, err = svc.Update(ctx, c.ID, userID, comment.UpdateInput{Resolved: ptr(true)})
+	require.NoError(t, err)
+
+	// 3. unresolve
+	_, err = svc.Update(ctx, c.ID, userID, comment.UpdateInput{Resolved: ptr(false)})
+	require.NoError(t, err)
+
+	// 4. react
+	_, err = svc.ToggleReaction(ctx, c.ID, userID, "👍")
+	require.NoError(t, err)
+
+	// 5. unreact (toggle again removes)
+	_, err = svc.ToggleReaction(ctx, c.ID, userID, "👍")
+	require.NoError(t, err)
+
+	// 6. soft delete
+	require.NoError(t, svc.Delete(ctx, c.ID, userID, false))
+
+	// Assert audit rows — query by document_id to scope to this test's data
+	rows, err := auditRepo.List(ctx, audit.ListParams{DocumentID: &docID, Limit: 50})
+	require.NoError(t, err)
+
+	// Collect action strings (rows are DESC, so reverse for clarity)
+	actions := make([]string, len(rows))
+	for i, r := range rows {
+		actions[i] = r.Action
+	}
+
+	wantActions := map[string]bool{
+		"comment.create":    false,
+		"comment.resolve":   false,
+		"comment.unresolve": false,
+		"comment.react":     false,
+		"comment.unreact":   false,
+		"comment.delete":    false,
+	}
+	for _, a := range actions {
+		if _, ok := wantActions[a]; ok {
+			wantActions[a] = true
+		}
+	}
+	for action, found := range wantActions {
+		require.True(t, found, "expected audit row for action %q not found; got: %v", action, actions)
+	}
 }

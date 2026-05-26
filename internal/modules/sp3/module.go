@@ -215,6 +215,17 @@ func (a auditAuthzAdapter) DocWorkspace(ctx context.Context, docID int64) (int64
 	return doc.WorkspaceID, nil
 }
 
+// commentAuditLogger adapts audit.Service → comment.AuditLogger.
+type commentAuditLogger struct{ svc *audit.Service }
+
+func (a commentAuditLogger) Log(ctx context.Context, e comment.AuditEntry) {
+	a.svc.Log(ctx, audit.Entry{
+		WorkspaceID: e.WorkspaceID, DocumentID: e.DocumentID,
+		Action: e.Action, TargetKind: e.TargetKind, TargetID: e.TargetID,
+		Metadata: e.Metadata, Success: e.Success, ErrorMessage: e.ErrorMessage,
+	})
+}
+
 // mentionRepoAdapter bridges the mention.Repository's typed SourceType
 // signature to the document package's string-typed mentionApplier interface
 // (document → mention import cycle prevents direct satisfaction).
@@ -276,7 +287,7 @@ func (m *Module) MountRoutes(r chi.Router) {
 	imgHandler := image.NewHandler()
 	pdfHandler := sp3pdf.NewHandler()
 	commentRepo := comment.NewRepository(m.deps.DB)
-	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc, m.mentionRepo, m.emailRepo, m.wsSvc)
+	commentSvc := comment.NewService(commentRepo, m.docRepo, m.wsSvc, m.mentionRepo, m.emailRepo, m.wsSvc, commentAuditLogger{svc: m.auditSvc})
 	commentHandler := comment.NewHandler(commentSvc)
 
 	mentionHandler := mention.NewHandler(m.mentionSvc)
