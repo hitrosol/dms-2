@@ -81,9 +81,9 @@ func (n *Notifier) OnTransition(ctx context.Context, doc DocLike, from, to strin
 		return
 	}
 
-	// Truncate note to 500 runes.
-	if len(note) > 500 {
-		note = note[:500] + "…"
+	// Truncate note to 500 runes (rune-safe; bytes may exceed that).
+	if r := []rune(note); len(r) > 500 {
+		note = string(r[:500]) + "…"
 	}
 
 	subject, body, ok := Render(from, to, TemplateData{
