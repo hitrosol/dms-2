@@ -18,6 +18,7 @@ import (
 	"dms-2/internal/modules/core/session"
 	"dms-2/internal/modules/core/user"
 	"dms-2/internal/modules/sp3/ack"
+	"dms-2/internal/modules/sp3/audit"
 	"dms-2/internal/modules/sp3/comment"
 	"dms-2/internal/modules/sp3/document"
 	"dms-2/internal/modules/sp3/email"
@@ -47,6 +48,7 @@ type Module struct {
 	emailRepo        *email.Repository
 	emailWorker      *email.Worker
 	workflowNotifier *workflow_notify.Notifier
+	auditSvc         *audit.Service
 
 	// For the internal collab handler — instantiated in Boot, mounted via
 	// MountInternalRoutes (called from cmd/server/main.go at root level).
@@ -110,8 +112,11 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 		appBaseURL,
 	)
 
-	// docSvc wired after workflowNotifier so the real notifier is passed (not nil)
-	m.docSvc = document.NewService(m.docRepo, m.wsSvc, docCodec, m.workflowNotifier)
+	// Audit infrastructure — must be initialized before docSvc.
+	m.auditSvc = audit.NewService(audit.NewRepository(deps.DB), email.NewDBResolver(deps.DB))
+
+	// docSvc wired after workflowNotifier + auditSvc so the real deps are passed.
+	m.docSvc = document.NewService(m.docRepo, m.wsSvc, docCodec, m.workflowNotifier, docAuditLogger{svc: m.auditSvc})
 
 	sessRepo := session.NewRepository(deps.DB)
 	userRepo := user.NewRepository(deps.DB)
@@ -127,6 +132,71 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	m.collabHandler.SetMentionDeps(m.wsSvc, mentionRepoAdapter{r: m.mentionRepo}, m.emailRepo)
 
 	return nil
+}
+
+// docAuditLogger adapts audit.Service → document.AuditLogger.
+type docAuditLogger struct{ svc *audit.Service }
+
+func (a docAuditLogger) Log(ctx context.Context, e document.AuditEntry) {
+	a.svc.Log(ctx, audit.Entry{
+		WorkspaceID:  e.WorkspaceID,
+		DocumentID:   e.DocumentID,
+		Action:       e.Action,
+		TargetKind:   e.TargetKind,
+		TargetID:     e.TargetID,
+		Metadata:     e.Metadata,
+		Success:      e.Success,
+		ErrorMessage: e.ErrorMessage,
+	})
+}
+
+// auditAuthzAdapter satisfies audit.Authorizer using workspace.Service + docRepo.
+type auditAuthzAdapter struct {
+	ws      *workspace.Service
+	docRepo *document.Repository
+}
+
+func (a auditAuthzAdapter) IsSuperuser(_ context.Context, _ int64) (bool, error) {
+	// SP3 has no superuser concept yet; admin_sp3 via AdminWorkspaces covers global.
+	return false, nil
+}
+
+func (a auditAuthzAdapter) IsWorkspaceMember(ctx context.Context, ws, uid int64) (bool, error) {
+	return a.ws.IsWorkspaceMember(ctx, ws, uid)
+}
+
+func (a auditAuthzAdapter) HasAnyRole(ctx context.Context, ws, uid int64, roles []string) (bool, error) {
+	res, err := a.ws.ResolveUserRoles(ctx, ws, uid)
+	if err != nil { return false, err }
+	for _, want := range roles {
+		for _, have := range res.Roles {
+			if want == have { return true, nil }
+		}
+	}
+	return false, nil
+}
+
+func (a auditAuthzAdapter) AdminWorkspaces(ctx context.Context, uid int64) ([]int64, error) {
+	all, err := a.ws.ListForUser(ctx, uid)
+	if err != nil { return nil, err }
+	var out []int64
+	for _, w := range all {
+		res, err := a.ws.ResolveUserRoles(ctx, w.ID, uid)
+		if err != nil { continue }
+		for _, r := range res.Roles {
+			if r == "admin_sp3" {
+				out = append(out, w.ID)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (a auditAuthzAdapter) DocWorkspace(ctx context.Context, docID int64) (int64, error) {
+	doc, err := a.docRepo.Get(ctx, docID)
+	if err != nil { return 0, err }
+	return doc.WorkspaceID, nil
 }
 
 // mentionRepoAdapter bridges the mention.Repository's typed SourceType
@@ -244,6 +314,12 @@ func (m *Module) MountRoutes(r chi.Router) {
 		//   POST /sp3/pdf
 		//   GET  /sp3/pdf/{filename}
 		pdfHandler.Mount(r)
+
+		// Audit log query endpoint:
+		//   GET /sp3/audit
+		auditRepo := audit.NewRepository(m.deps.DB)
+		auditHandler := audit.NewHandler(auditRepo, auditAuthzAdapter{ws: m.wsSvc, docRepo: m.docRepo})
+		auditHandler.Mount(r)
 	})
 }
 

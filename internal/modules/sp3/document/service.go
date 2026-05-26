@@ -89,6 +89,26 @@ type WorkflowNotifier interface {
 	OnTransition(ctx context.Context, doc workflow_notify.DocLike, from, to string, actorUserID int64, note string)
 }
 
+// AuditLogger is the narrow contract for emitting audit events from this
+// service. Wired in module.go to the concrete audit.Service. May be nil
+// (tests).
+type AuditLogger interface {
+	Log(ctx context.Context, entry AuditEntry)
+}
+
+// AuditEntry mirrors audit.Entry but is declared locally so the document
+// package doesn't import audit (and avoids a cycle).
+type AuditEntry struct {
+	WorkspaceID  *int64
+	DocumentID   *int64
+	Action       string
+	TargetKind   string
+	TargetID     *int64
+	Metadata     map[string]any
+	Success      bool
+	ErrorMessage string
+}
+
 // docLikeAdapter wraps *Document to satisfy workflow_notify.DocLike. Defined
 // here (not in workflow_notify) to keep the dependency direction
 // document → workflow_notify (which is also the direction the spec wants).
@@ -109,15 +129,17 @@ type Service struct {
 	roles    RoleResolver
 	codec    Materializer
 	notifier WorkflowNotifier // may be nil — no-op when nil
+	auditLog AuditLogger      // may be nil — no-op when nil (tests)
 	validate *validator.Validate
 }
 
-func NewService(repo *Repository, roles RoleResolver, codec Materializer, notifier WorkflowNotifier) *Service {
+func NewService(repo *Repository, roles RoleResolver, codec Materializer, notifier WorkflowNotifier, auditLog AuditLogger) *Service {
 	return &Service{
 		repo:     repo,
 		roles:    roles,
 		codec:    codec,
 		notifier: notifier,
+		auditLog: auditLog,
 		validate: validator.New(validator.WithRequiredStructEnabled()),
 	}
 }
@@ -148,6 +170,17 @@ func (s *Service) requireRoles(ctx context.Context, workspaceID, userID int64, a
 	return nil
 }
 
+// emitAudit is a thin helper that no-ops when auditLog is nil (tests).
+func (s *Service) emitAudit(ctx context.Context, e AuditEntry) {
+	if s.auditLog == nil {
+		return
+	}
+	if e.ErrorMessage == "" {
+		e.Success = true
+	}
+	s.auditLog.Log(ctx, e)
+}
+
 func (s *Service) Create(ctx context.Context, workspaceID, userID int64, in CreateInput) (*Document, error) {
 	if err := s.validate.Struct(&in); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
@@ -155,7 +188,19 @@ func (s *Service) Create(ctx context.Context, workspaceID, userID int64, in Crea
 	if err := s.requireRoles(ctx, workspaceID, userID, writeRoles); err != nil {
 		return nil, err
 	}
-	return s.repo.Create(ctx, workspaceID, in)
+	doc, err := s.repo.Create(ctx, workspaceID, in)
+	if err != nil {
+		return nil, err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID,
+		DocumentID:  &doc.ID,
+		Action:      "doc.create",
+		TargetKind:  "document",
+		TargetID:    &doc.ID,
+		Metadata:    map[string]any{"title": doc.Title, "type": doc.Type},
+	})
+	return doc, nil
 }
 
 func (s *Service) Get(ctx context.Context, docID, userID int64) (*Document, error) {
@@ -206,12 +251,27 @@ func (s *Service) Update(ctx context.Context, docID, userID int64, in UpdateInpu
 	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, writeRoles); err != nil {
 		return nil, err
 	}
+	oldTitle := doc.Title
 	if in.Title != nil {
 		if err := s.repo.UpdateTitle(ctx, docID, *in.Title); err != nil {
 			return nil, err
 		}
 	}
-	return s.repo.Get(ctx, docID)
+	updated, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if in.Title != nil && *in.Title != oldTitle {
+		s.emitAudit(ctx, AuditEntry{
+			WorkspaceID: &updated.WorkspaceID,
+			DocumentID:  &updated.ID,
+			Action:      "doc.rename",
+			TargetKind:  "document",
+			TargetID:    &updated.ID,
+			Metadata:    map[string]any{"old": oldTitle, "new": *in.Title},
+		})
+	}
+	return updated, nil
 }
 
 // Delete (soft) — caller must be admin_sp3 OR be the document creator.
@@ -228,7 +288,17 @@ func (s *Service) Delete(ctx context.Context, docID, userID int64) error {
 	if !allowed && (doc.CreatedBy == nil || *doc.CreatedBy != userID) {
 		return ErrForbidden
 	}
-	return s.repo.Archive(ctx, docID)
+	if err := s.repo.Archive(ctx, docID); err != nil {
+		return err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID,
+		DocumentID:  &docID,
+		Action:      "doc.archive",
+		TargetKind:  "document",
+		TargetID:    &docID,
+	})
+	return nil
 }
 
 // CollabVerification is the data returned to Hocuspocus after a session +
@@ -637,6 +707,19 @@ func (s *Service) TransitionDoc(ctx context.Context, workspaceID, docID, callerU
 			note,
 		)
 	}
+
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID,
+		DocumentID:  &doc.ID,
+		Action:      "workflow.transition",
+		TargetKind:  "document",
+		TargetID:    &doc.ID,
+		Metadata: map[string]any{
+			"from": fromStatus,
+			"to":   to,
+			"note": note,
+		},
+	})
 
 	return &TransitionResult{Document: doc, Snapshot: snap}, nil
 }

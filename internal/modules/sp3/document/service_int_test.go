@@ -86,7 +86,7 @@ func setupWorkflowTest(t *testing.T) *workflowFixture {
 	}
 
 	repo := document.NewRepository(pool)
-	svc := document.NewService(repo, wsSvc, fakeCodec{}, nil)
+	svc := document.NewService(repo, wsSvc, fakeCodec{}, nil, nil)
 
 	return &workflowFixture{
 		ctx:         ctx,
