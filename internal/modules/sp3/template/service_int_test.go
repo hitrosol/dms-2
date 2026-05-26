@@ -34,7 +34,7 @@ func TestService_SystemTemplateImmutable(t *testing.T) {
 		`INSERT INTO sp3_document_template (workspace_id, name, type, body_json)
 		 VALUES (NULL, 'Sys', 'sop', $1) RETURNING id`, []byte(body)).Scan(&sysID))
 
-	svc := template.NewService(template.NewRepository(pool), allowAuth{})
+	svc := template.NewService(template.NewRepository(pool), allowAuth{}, nil)
 	newName := "Renamed"
 	_, err := svc.Update(ctx, 1, wsID, sysID, template.UpdateInput{Name: &newName})
 	require.True(t, errors.Is(err, template.ErrSystemImmutable), "Update: %v", err)
@@ -62,7 +62,7 @@ func TestService_CrossWorkspaceUpdateRejected(t *testing.T) {
 	tpl, err := repo.Create(ctx, &wsA, uid, template.CreateInput{Name: "TA", Type: "sop", BodyJSON: body})
 	require.NoError(t, err)
 
-	svc := template.NewService(repo, allowAuth{})
+	svc := template.NewService(repo, allowAuth{}, nil)
 	newName := "Hijacked"
 	_, err = svc.Update(ctx, uid, wsB, tpl.ID, template.UpdateInput{Name: &newName})
 	require.True(t, errors.Is(err, template.ErrNotFound), "cross-ws update: %v", err)

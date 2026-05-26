@@ -72,7 +72,7 @@ func TestValidateType(t *testing.T) {
 }
 
 func TestService_List_Forbidden(t *testing.T) {
-	s := NewService(nil, stubAuth{canRead: false})
+	s := NewService(nil, stubAuth{canRead: false}, nil)
 	_, err := s.List(context.Background(), 1, 1, nil)
 	if !errors.Is(err, ErrForbidden) {
 		t.Fatalf("want ErrForbidden, got %v", err)
@@ -80,7 +80,7 @@ func TestService_List_Forbidden(t *testing.T) {
 }
 
 func TestService_Create_Forbidden(t *testing.T) {
-	s := NewService(nil, stubAuth{canWrite: false})
+	s := NewService(nil, stubAuth{canWrite: false}, nil)
 	body := json.RawMessage(`{"type":"doc"}`)
 	_, err := s.Create(context.Background(), 1, 1, CreateInput{Name: "x", Type: "sop", BodyJSON: body})
 	if !errors.Is(err, ErrForbidden) {
@@ -90,7 +90,7 @@ func TestService_Create_Forbidden(t *testing.T) {
 
 func TestService_Create_ValidationOrder(t *testing.T) {
 	// Auth passes; we check that body/name/type validation runs.
-	s := NewService(nil, stubAuth{canWrite: true})
+	s := NewService(nil, stubAuth{canWrite: true}, nil)
 	_, err := s.Create(context.Background(), 1, 1, CreateInput{
 		Name: "", Type: "sop", BodyJSON: json.RawMessage(`{"type":"doc"}`),
 	})

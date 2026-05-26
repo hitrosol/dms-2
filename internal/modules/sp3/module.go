@@ -215,6 +215,28 @@ func (a auditAuthzAdapter) DocWorkspace(ctx context.Context, docID int64) (int64
 	return doc.WorkspaceID, nil
 }
 
+// ackAuditLogger adapts audit.Service → ack.AuditLogger.
+type ackAuditLogger struct{ svc *audit.Service }
+
+func (a ackAuditLogger) Log(ctx context.Context, e ack.AuditEntry) {
+	a.svc.Log(ctx, audit.Entry{
+		WorkspaceID: e.WorkspaceID, DocumentID: e.DocumentID,
+		Action: e.Action, TargetKind: e.TargetKind, TargetID: e.TargetID,
+		Metadata: e.Metadata, Success: e.Success, ErrorMessage: e.ErrorMessage,
+	})
+}
+
+// templateAuditLogger adapts audit.Service → template.AuditLogger.
+type templateAuditLogger struct{ svc *audit.Service }
+
+func (a templateAuditLogger) Log(ctx context.Context, e template.AuditEntry) {
+	a.svc.Log(ctx, audit.Entry{
+		WorkspaceID: e.WorkspaceID, DocumentID: e.DocumentID,
+		Action: e.Action, TargetKind: e.TargetKind, TargetID: e.TargetID,
+		Metadata: e.Metadata, Success: e.Success, ErrorMessage: e.ErrorMessage,
+	})
+}
+
 // commentAuditLogger adapts audit.Service → comment.AuditLogger.
 type commentAuditLogger struct{ svc *audit.Service }
 
@@ -293,11 +315,11 @@ func (m *Module) MountRoutes(r chi.Router) {
 	mentionHandler := mention.NewHandler(m.mentionSvc)
 
 	ackRepo := ack.NewRepository(m.deps.DB)
-	ackSvc := ack.NewService(ackRepo, m.docRepo, m.wsSvc)
+	ackSvc := ack.NewService(ackRepo, m.docRepo, m.wsSvc, ackAuditLogger{svc: m.auditSvc})
 	ackHandler := ack.NewHandler(ackSvc)
 
 	tplRepo := template.NewRepository(m.deps.DB)
-	tplSvc := template.NewService(tplRepo, templateAuth{ws: m.wsSvc})
+	tplSvc := template.NewService(tplRepo, templateAuth{ws: m.wsSvc}, templateAuditLogger{svc: m.auditSvc})
 	tplHandler := template.NewHandler(tplSvc)
 
 	// modulekit.MountAll already wraps non-core modules in r.Route("/" + mod.Name()),

@@ -15,13 +15,30 @@ type Authorizer interface {
 	CanRead(ctx context.Context, userID, workspaceID int64) (bool, error)
 }
 
-type Service struct {
-	repo *Repository
-	auth Authorizer
+// AuditLogger emits audit events. Wired by module.go. May be nil.
+type AuditLogger interface {
+	Log(ctx context.Context, entry AuditEntry)
 }
 
-func NewService(repo *Repository, auth Authorizer) *Service {
-	return &Service{repo: repo, auth: auth}
+type AuditEntry struct {
+	WorkspaceID  *int64
+	DocumentID   *int64
+	Action       string
+	TargetKind   string
+	TargetID     *int64
+	Metadata     map[string]any
+	Success      bool
+	ErrorMessage string
+}
+
+type Service struct {
+	repo     *Repository
+	auth     Authorizer
+	auditLog AuditLogger
+}
+
+func NewService(repo *Repository, auth Authorizer, auditLog AuditLogger) *Service {
+	return &Service{repo: repo, auth: auth, auditLog: auditLog}
 }
 
 // validateBody enforces that body_json is a valid JSON object with "type":"doc"
@@ -113,7 +130,16 @@ func (s *Service) Create(ctx context.Context, userID, workspaceID int64, in Crea
 	if err := validateBody(in.BodyJSON); err != nil {
 		return nil, err
 	}
-	return s.repo.Create(ctx, &workspaceID, userID, in)
+	tpl, err := s.repo.Create(ctx, &workspaceID, userID, in)
+	if err != nil {
+		return nil, err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &workspaceID, Action: "template.create",
+		TargetKind: "template", TargetID: &tpl.ID,
+		Metadata: map[string]any{"name": tpl.Name, "type": tpl.Type},
+	})
+	return tpl, nil
 }
 
 func (s *Service) Update(ctx context.Context, userID, workspaceID, id int64, in UpdateInput) (*Template, error) {
@@ -149,7 +175,34 @@ func (s *Service) Update(ctx context.Context, userID, workspaceID, id int64, in 
 			return nil, err
 		}
 	}
-	return s.repo.Update(ctx, id, in)
+	updated, err := s.repo.Update(ctx, id, in)
+	if err != nil {
+		return nil, err
+	}
+	changed := []string{}
+	oldFields := map[string]any{}
+	newFields := map[string]any{}
+	if in.Name != nil && *in.Name != existing.Name {
+		changed = append(changed, "name")
+		oldFields["name"] = existing.Name
+		newFields["name"] = *in.Name
+	}
+	if in.Type != nil && *in.Type != existing.Type {
+		changed = append(changed, "type")
+		oldFields["type"] = existing.Type
+		newFields["type"] = *in.Type
+	}
+	if in.BodyJSON != nil {
+		changed = append(changed, "body_json")
+	}
+	if len(changed) > 0 {
+		s.emitAudit(ctx, AuditEntry{
+			WorkspaceID: &workspaceID, Action: "template.update",
+			TargetKind: "template", TargetID: &id,
+			Metadata: map[string]any{"changed": changed, "old": oldFields, "new": newFields},
+		})
+	}
+	return updated, nil
 }
 
 func (s *Service) Delete(ctx context.Context, userID, workspaceID, id int64) error {
@@ -170,5 +223,22 @@ func (s *Service) Delete(ctx context.Context, userID, workspaceID, id int64) err
 	if *existing.WorkspaceID != workspaceID {
 		return ErrNotFound
 	}
-	return s.repo.Delete(ctx, id)
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &workspaceID, Action: "template.delete",
+		TargetKind: "template", TargetID: &id,
+	})
+	return nil
+}
+
+func (s *Service) emitAudit(ctx context.Context, e AuditEntry) {
+	if s.auditLog == nil {
+		return
+	}
+	if e.ErrorMessage == "" {
+		e.Success = true
+	}
+	s.auditLog.Log(ctx, e)
 }

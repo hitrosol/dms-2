@@ -23,14 +23,31 @@ type roleResolver interface {
 	ResolveUserRoles(ctx context.Context, workspaceID, userID int64) (*workspace.ResolvedRoles, error)
 }
 
-type Service struct {
-	repo  *Repository
-	docs  docRepo
-	roles roleResolver
+// AuditLogger emits audit events. Wired by module.go. May be nil.
+type AuditLogger interface {
+	Log(ctx context.Context, entry AuditEntry)
 }
 
-func NewService(repo *Repository, docs docRepo, roles roleResolver) *Service {
-	return &Service{repo: repo, docs: docs, roles: roles}
+type AuditEntry struct {
+	WorkspaceID  *int64
+	DocumentID   *int64
+	Action       string
+	TargetKind   string
+	TargetID     *int64
+	Metadata     map[string]any
+	Success      bool
+	ErrorMessage string
+}
+
+type Service struct {
+	repo     *Repository
+	docs     docRepo
+	roles    roleResolver
+	auditLog AuditLogger
+}
+
+func NewService(repo *Repository, docs docRepo, roles roleResolver, auditLog AuditLogger) *Service {
+	return &Service{repo: repo, docs: docs, roles: roles, auditLog: auditLog}
 }
 
 // requireWorkspaceMember ensures the caller has any role in the doc's
@@ -75,6 +92,11 @@ func (s *Service) Ack(ctx context.Context, docID, userID int64) (*Status, error)
 	if _, err := s.repo.Upsert(ctx, userID, snapID); err != nil {
 		return nil, err
 	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID, DocumentID: &doc.ID,
+		Action: "ack.ack", TargetKind: "snapshot", TargetID: &snapID,
+		Metadata: map[string]any{"snapshot_id": snapID},
+	})
 	return s.statusFor(ctx, doc, userID)
 }
 
@@ -92,6 +114,11 @@ func (s *Service) Unack(ctx context.Context, docID, userID int64) (*Status, erro
 	if err := s.repo.Delete(ctx, userID, snapID); err != nil {
 		return nil, err
 	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID, DocumentID: &doc.ID,
+		Action: "ack.unack", TargetKind: "snapshot", TargetID: &snapID,
+		Metadata: map[string]any{"snapshot_id": snapID},
+	})
 	return s.statusFor(ctx, doc, userID)
 }
 
@@ -170,4 +197,14 @@ func (s *Service) statusFor(ctx context.Context, doc *document.Document, userID 
 	}
 	out.MyAckSnapshotID = myID
 	return out, nil
+}
+
+func (s *Service) emitAudit(ctx context.Context, e AuditEntry) {
+	if s.auditLog == nil {
+		return
+	}
+	if e.ErrorMessage == "" {
+		e.Success = true
+	}
+	s.auditLog.Log(ctx, e)
 }
