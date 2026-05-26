@@ -74,6 +74,9 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	sessRepo := session.NewRepository(deps.DB)
 	userRepo := user.NewRepository(deps.DB)
 	m.collabHandler = document.NewCollabHandler(m.docSvc, sessRepo, userRepo)
+	// TODO(T14): SetMentionDeps will be called here once mention.Repository and
+	// email.Repository are constructed at module boot. Currently nil deps cause
+	// /mentions endpoint to return 200 with no work — sidecar treats that as success.
 
 	return nil
 }

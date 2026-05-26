@@ -144,6 +144,12 @@ func (s *Service) Get(ctx context.Context, docID, userID int64) (*Document, erro
 	return doc, nil
 }
 
+// GetByID fetches a document without role checks. For internal/sidecar callers
+// that are already authenticated via InternalTokenMiddleware.
+func (s *Service) GetByID(ctx context.Context, docID int64) (*Document, error) {
+	return s.repo.Get(ctx, docID)
+}
+
 func (s *Service) ListForWorkspace(ctx context.Context, workspaceID, userID int64) ([]*Document, error) {
 	// Read role check first; gives empty array for pure 'user' role.
 	rr, err := s.roles.ResolveUserRoles(ctx, workspaceID, userID)

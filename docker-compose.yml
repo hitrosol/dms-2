@@ -27,6 +27,7 @@ services:
       INTERNAL_TOKEN: ${COLLAB_INTERNAL_TOKEN}
       HEARTBEAT_INTERVAL_MS: ${HEARTBEAT_INTERVAL_MS:-10000}
       AUTO_SNAPSHOT_QUIET_MS: ${AUTO_SNAPSHOT_QUIET_MS:-300000}
+      MENTION_DEBOUNCE_MS: ${MENTION_DEBOUNCE_MS:-15000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

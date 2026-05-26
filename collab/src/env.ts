@@ -17,4 +17,5 @@ export const env = {
   STATE_CACHE_SECONDS_BATCH: Number(optional("STATE_CACHE_SECONDS_BATCH", "30")),
   HEARTBEAT_INTERVAL_MS:     Number(optional("HEARTBEAT_INTERVAL_MS", "10000")),
   AUTO_SNAPSHOT_QUIET_MS:    Number(optional("AUTO_SNAPSHOT_QUIET_MS", "300000")),
+  MENTION_DEBOUNCE_MS:       Number(optional("MENTION_DEBOUNCE_MS", "15000")),
 };

@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import * as Y from "yjs";
 import { env } from "./env.js";
 import { scheduleAutoSnapshot } from "./autoSnapshot.js";
+import { scheduleMentionSync } from "./mentions.js";
 
 const pool = new Pool({ connectionString: env.PG_URL });
 
@@ -49,6 +50,7 @@ export async function onStoreDocument(data: any): Promise<void> {
   );
 
   scheduleAutoSnapshot(docId, userId, env.AUTO_SNAPSHOT_QUIET_MS);
+  scheduleMentionSync(docId, userId, data.document);
 
   const st = cacheState.get(docId) ?? { updatesSinceRefresh: 0, lastRefresh: Date.now() };
   st.updatesSinceRefresh++;
