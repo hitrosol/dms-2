@@ -5,7 +5,9 @@ import tippy, { type Instance as TippyInstance } from 'tippy.js';
 import { forwardRef, Fragment, useEffect, useImperativeHandle, useState, type ReactElement } from 'react';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare,
-  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, Network, FileText, type LucideIcon,
+  Quote, Code, Minus, Table as TableIcon, Image as ImageIcon, Workflow, Pencil, Network, FileText,
+  Columns2, Columns3, Columns4,
+  type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { pickImageFile, uploadAndInsert } from './imageUpload';
@@ -79,7 +81,14 @@ const items: SlashItem[] = [
       console.error('[diagram] gagal memuat driver drawio', err);
     }
   } },
-  { title: 'Embed PDF', keywords: ['pdf', 'embed', 'upload', 'dokumen', 'sop'], icon: FileText, separator: true, command: async (editor) => {
+  { title: '2 columns', keywords: ['column', 'col', 'layout', '2col', 'kolom'], icon: Columns2,
+    separator: true,
+    command: (e) => e.chain().focus().insertColumns(2).run() },
+  { title: '3 columns', keywords: ['column', 'col', 'layout', '3col', 'kolom'], icon: Columns3,
+    command: (e) => e.chain().focus().insertColumns(3).run() },
+  { title: '4 columns', keywords: ['column', 'col', 'layout', '4col', 'kolom'], icon: Columns4,
+    command: (e) => e.chain().focus().insertColumns(4).run() },
+  { title: 'Embed PDF', keywords: ['pdf', 'embed', 'upload', 'dokumen', 'sop'], icon: FileText, command: async (editor) => {
     // Picker → upload → insert PDFNode at cursor.
     const input = document.createElement('input');
     input.type = 'file';
