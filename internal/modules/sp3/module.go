@@ -77,6 +77,18 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	// TODO(T14): SetMentionDeps will be called here once mention.Repository and
 	// email.Repository are constructed at module boot. Currently nil deps cause
 	// /mentions endpoint to return 200 with no work — sidecar treats that as success.
+	//
+	// ADAPTER REQUIRED: document.mentionApplier uses sourceType `string`
+	// (intentional, to avoid mention→document→mention import cycle), but
+	// mention.Repository.Apply takes mention.SourceType (`type SourceType string`).
+	// Go does not consider these assignable across interface boundaries.
+	// T14 must define a small adapter:
+	//
+	//   type mentionRepoAdapter struct{ r *mention.Repository }
+	//   func (a mentionRepoAdapter) Apply(ctx context.Context, docID int64, sourceType string,
+	//       sourceID int64, users []int64, by *int64) ([]int64, []int64, error) {
+	//       return a.r.Apply(ctx, docID, mention.SourceType(sourceType), sourceID, users, by)
+	//   }
 
 	return nil
 }

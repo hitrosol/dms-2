@@ -213,7 +213,11 @@ func (h *CollabHandler) syncMentions(w http.ResponseWriter, r *http.Request) {
 	}
 	doc, err := h.svc.GetByID(r.Context(), req.DocID)
 	if err != nil {
-		apierror.Write(w, r, apierror.NotFound("document"))
+		if errors.Is(err, ErrNotFound) {
+			apierror.Write(w, r, apierror.NotFound("document"))
+			return
+		}
+		apierror.Write(w, r, err)
 		return
 	}
 	valid := make([]int64, 0, len(req.UserIDs))
