@@ -8,6 +8,7 @@ import { GlobalAuditPage } from './audit/GlobalAuditPage';
 import { MyActivityPage } from './audit/MyActivityPage';
 import { WorkspaceAnalyticsPage } from './analytics/WorkspaceAnalyticsPage';
 import { GlobalAnalyticsPage } from './analytics/GlobalAnalyticsPage';
+import { SearchResultsPage } from './search/SearchResultsPage';
 
 export default function Sp3Module() {
   return (
@@ -23,6 +24,7 @@ export default function Sp3Module() {
       <Route path="workspaces/:id/templates/:tplId" element={<TemplateEditorPage />} />
       <Route path="workspaces/:id/audit" element={<WorkspaceAuditPage />} />
       <Route path="workspaces/:id/analytics" element={<WorkspaceAnalyticsPage />} />
+      <Route path="workspaces/:id/search" element={<SearchResultsPage />} />
       <Route path="workspaces/:id/doc/:docId" element={<DocumentPageCollab />} />
     </Routes>
   );

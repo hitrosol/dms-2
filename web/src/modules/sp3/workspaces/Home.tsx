@@ -11,6 +11,7 @@ import { useAuth } from '@/app/auth/AuthContext';
 import { useResolvedRoles, canWrite } from '@/modules/sp3/documents/hooks/useResolvedRoles';
 import { CreateDocumentDialog } from '@/modules/sp3/documents/CreateDocumentDialog';
 import { DocumentList } from '@/modules/sp3/documents/DocumentList';
+import { SearchBar } from '../search/SearchBar';
 
 export function Home() {
   const { id } = useParams<{ id: string }>();
@@ -89,6 +90,10 @@ export function Home() {
             </Link>
           </Button>
         </div>
+      </div>
+
+      <div className="mt-6 mb-4">
+        <SearchBar workspaceId={ws.id} />
       </div>
 
       <DocumentList workspaceId={ws.id} canCreate={userCanWrite} />

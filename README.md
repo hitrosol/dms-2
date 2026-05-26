@@ -286,3 +286,35 @@ See `internal/modules/core/` for a reference implementation.
 - **Partner model** — `core_partner` is identity (person or organization), `core_users` adds login; a Partner can exist without a User
 
 See the design spec for full rationale and trade-offs.
+
+## PDF import + OCR (F17)
+
+Bulk-import PDF dokumen perusahaan ke workspace. Setiap PDF jadi `sp3_document` biasa (tipe `kebijakan`/`sop`/`juknis`), body diisi oleh pipeline OCR async di background. PDF original disimpan sebagai attachment.
+
+**OCR providers** (env-driven, pluggable):
+- `mistral` — Mistral OCR API, output structured markdown, ~$1/1000 pages
+- `claude` — Anthropic Claude vision, kirim PDF langsung
+- `sumopod` — Sumopod (OpenAI-compatible vision); butuh `ghostscript` di image untuk render PDF→PNG
+
+Default via `SP3_OCR_PROVIDER` (fallback `mistral`). Per-provider API key:
+
+| Env | For |
+|---|---|
+| `MISTRAL_API_KEY` | Mistral OCR |
+| `ANTHROPIC_API_KEY` | Claude |
+| `SUMOPOD_API_KEY` + `SUMOPOD_BASE_URL` + `SUMOPOD_VISION_MODEL` | Sumopod |
+| `SP3_IMPORT_MAX_PDF_MB` | Per-file size cap (default 50) |
+| `SP3_IMPORT_WORKER_INTERVAL_SEC` | Poll interval (default 5) |
+| `SP3_IMPORT_OCR_TIMEOUT_SEC` | Per-call timeout (default 300) |
+| `SP3_IMPORT_OCR_MAX_ATTEMPTS` | Retry budget (default 3) |
+
+**Pipeline:** native per-page text-extract (via `github.com/ledongthuc/pdf`) attempted first; pages without sufficient text get OCR fallback. Worker uses `FOR UPDATE SKIP LOCKED` for safe concurrent workers. Status: `pending` → `processing` → `completed` | `failed`. Failed rows retry with exponential backoff.
+
+**UI:**
+- Sidebar workspace menu → "Import PDF" → 2-step dialog (drag-drop multi-file → metadata batch + per-file override)
+- Workspace Home → "Import PDF" button (alongside "Dokumen Baru")
+- Document list → status badge ("Memproses" / "Antrian" / "OCR gagal")
+
+**Search (F17 by-product):** Postgres FTS across native + imported docs via `tsvector` GENERATED columns. Search bar di workspace Home → `/sp3/workspaces/:id/search?q=`. Returns ranked results with `ts_headline` snippets.
+
+Phase 2 (F18) akan menambahkan embeddings + RAG + AI chat di atas data ini.
