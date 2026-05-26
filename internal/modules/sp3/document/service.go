@@ -11,6 +11,7 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	"dms-2/internal/modules/sp3/numbering"
+	"dms-2/internal/modules/sp3/workflow_notify"
 	"dms-2/internal/modules/sp3/workspace"
 )
 
@@ -81,18 +82,42 @@ type Materializer interface {
 	MaterializeDiff(ctx context.Context, chunks, prevChunks [][]byte, authors map[int64]AuthorInfo) (json.RawMessage, error)
 }
 
+// WorkflowNotifier is the narrow surface document.Service uses to fire
+// transition emails (F15). Implemented by *workflow_notify.Notifier. May be
+// nil — Service treats nil as "no email", useful for tests and phased rollout.
+type WorkflowNotifier interface {
+	OnTransition(ctx context.Context, doc workflow_notify.DocLike, from, to string, actorUserID int64, note string)
+}
+
+// docLikeAdapter wraps *Document to satisfy workflow_notify.DocLike. Defined
+// here (not in workflow_notify) to keep the dependency direction
+// document → workflow_notify (which is also the direction the spec wants).
+type docLikeAdapter struct{ doc *Document }
+
+func (a docLikeAdapter) ID() int64          { return a.doc.ID }
+func (a docLikeAdapter) WorkspaceID() int64 { return a.doc.WorkspaceID }
+func (a docLikeAdapter) Title() string      { return a.doc.Title }
+func (a docLikeAdapter) CreatedBy() int64 {
+	if a.doc.CreatedBy == nil {
+		return 0
+	}
+	return *a.doc.CreatedBy
+}
+
 type Service struct {
 	repo     *Repository
 	roles    RoleResolver
 	codec    Materializer
+	notifier WorkflowNotifier // may be nil — no-op when nil
 	validate *validator.Validate
 }
 
-func NewService(repo *Repository, roles RoleResolver, codec Materializer) *Service {
+func NewService(repo *Repository, roles RoleResolver, codec Materializer, notifier WorkflowNotifier) *Service {
 	return &Service{
 		repo:     repo,
 		roles:    roles,
 		codec:    codec,
+		notifier: notifier,
 		validate: validator.New(validator.WithRequiredStructEnabled()),
 	}
 }
@@ -586,6 +611,10 @@ func (s *Service) TransitionDoc(ctx context.Context, workspaceID, docID, callerU
 		}
 	}
 
+	// Capture FROM status before commit — doc.Status holds the pre-transition
+	// value used as optimistic-concurrency precondition in UpdateStatus.
+	fromStatus := doc.Status
+
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("transition commit: %w", err)
 	}
@@ -593,6 +622,20 @@ func (s *Service) TransitionDoc(ctx context.Context, workspaceID, docID, callerU
 	doc, err = s.repo.Get(ctx, docID)
 	if err != nil {
 		return nil, err
+	}
+
+	// F15: best-effort async fan-out of workflow email notifications.
+	// Runs in background with a fresh context so the transition can return
+	// immediately; errors are logged inside the notifier, never propagated.
+	if s.notifier != nil {
+		go s.notifier.OnTransition(
+			context.Background(),
+			docLikeAdapter{doc: doc},
+			fromStatus,
+			to,
+			callerUserID,
+			note,
+		)
 	}
 
 	return &TransitionResult{Document: doc, Snapshot: snap}, nil

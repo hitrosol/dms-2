@@ -65,7 +65,7 @@ func setupSnapshotService(t *testing.T, roles []string) (*document.Service, int6
 		VALUES ($1, 'd', 'sop') RETURNING id`, wsID).Scan(&docID))
 
 	repo := document.NewRepository(pool)
-	svc := document.NewService(repo, fakeRoles{roles: roles}, fakeCodec{})
+	svc := document.NewService(repo, fakeRoles{roles: roles}, fakeCodec{}, nil)
 	return svc, docID, userID
 }
 
