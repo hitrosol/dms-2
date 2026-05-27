@@ -30,9 +30,18 @@ export async function searchWorkspace(workspaceId: number, q: string, opts: { ty
   return (json as { data: SearchHit[] }).data ?? [];
 }
 
-export async function searchAll(q: string, opts: { type?: string; limit?: number } = {}): Promise<SearchHit[]> {
+export interface GlobalSearchFilters {
+  type?: string;
+  workspace?: number;
+  status?: string;
+  limit?: number;
+}
+
+export async function searchAll(q: string, opts: GlobalSearchFilters = {}): Promise<SearchHit[]> {
   const params = new URLSearchParams({ q });
   if (opts.type) params.set('type', opts.type);
+  if (opts.workspace) params.set('workspace', String(opts.workspace));
+  if (opts.status) params.set('status', opts.status);
   if (opts.limit) params.set('limit', String(opts.limit));
   const res = await fetch(`/api/v1/sp3/search?${params}`, {
     credentials: 'same-origin',

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { searchWorkspace, searchAll, type SearchHit } from '@/api/sp3-search';
+import { searchWorkspace, searchAll, type SearchHit, type GlobalSearchFilters } from '@/api/sp3-search';
 
 export function useSearchQuery(workspaceId: number, q: string, type: string | null) {
   return useQuery<SearchHit[]>({
@@ -9,10 +9,10 @@ export function useSearchQuery(workspaceId: number, q: string, type: string | nu
   });
 }
 
-export function useGlobalSearch(q: string, type: string | null) {
+export function useGlobalSearch(q: string, filters: GlobalSearchFilters) {
   return useQuery<SearchHit[]>({
-    queryKey: ['sp3-search-global', q, type],
-    queryFn: () => searchAll(q, { type: type ?? undefined }),
+    queryKey: ['sp3-search-global', q, filters.type ?? null, filters.workspace ?? null, filters.status ?? null],
+    queryFn: () => searchAll(q, filters),
     enabled: !!q && q.trim().length >= 2,
   });
 }

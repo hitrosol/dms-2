@@ -1,12 +1,12 @@
-import { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { FileText, FileType2, Folder } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { FileText, FileType2, Folder, X, FileType2 as TypeIcon, CircleDot } from 'lucide-react';
 import { PageContainer } from '@/components/PageContainer';
 import { Card } from '@/ui/card';
 import { Badge } from '@/ui/badge';
 import { Skeleton } from '@/ui/skeleton';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { useGlobalSearch } from './useSearchQuery';
+import { fetchWorkspaces } from '@/api/sp3-workspace';
 
 const TYPE_LABEL: Record<string, string> = {
   kebijakan: 'Kebijakan',
@@ -14,33 +14,70 @@ const TYPE_LABEL: Record<string, string> = {
   juknis: 'Juknis',
 };
 
-export function GlobalSearchPage() {
-  const [params] = useSearchParams();
-  const q = params.get('q') ?? '';
-  const [typeFilter, setTypeFilter] = useState<string>('_all');
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  in_review: 'Review',
+  approved: 'Approved',
+  published: 'Published',
+  rejected: 'Rejected',
+};
 
-  const query = useGlobalSearch(q, typeFilter === '_all' ? null : typeFilter);
+export function GlobalSearchPage() {
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') ?? '';
+  const typeFilter = params.get('type') ?? '';
+  const statusFilter = params.get('status') ?? '';
+  const workspaceFilter = Number(params.get('workspace') ?? 0) || 0;
+
+  const wsQuery = useQuery({ queryKey: ['sp3-workspaces'], queryFn: fetchWorkspaces, staleTime: 5 * 60_000 });
+  const workspaceName = workspaceFilter
+    ? wsQuery.data?.find((w) => w.id === workspaceFilter)?.name ?? `#${workspaceFilter}`
+    : '';
+
+  const query = useGlobalSearch(q, {
+    type: typeFilter || undefined,
+    status: statusFilter || undefined,
+    workspace: workspaceFilter || undefined,
+  });
+
+  const removeFilter = (key: 'type' | 'status' | 'workspace') => {
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    setParams(next, { replace: true });
+  };
+
+  const activeFilters: { key: 'type' | 'status' | 'workspace'; label: string; icon: React.ReactNode }[] = [];
+  if (typeFilter)      activeFilters.push({ key: 'type',      label: `Tipe: ${TYPE_LABEL[typeFilter] ?? typeFilter}`, icon: <TypeIcon className="h-3 w-3" /> });
+  if (statusFilter)    activeFilters.push({ key: 'status',    label: `Status: ${STATUS_LABEL[statusFilter] ?? statusFilter}`, icon: <CircleDot className="h-3 w-3" /> });
+  if (workspaceFilter) activeFilters.push({ key: 'workspace', label: `Workspace: ${workspaceName}`, icon: <Folder className="h-3 w-3" /> });
 
   return (
     <PageContainer>
       <h1 className="text-2xl font-semibold mb-2">
         Cari: <span className="font-mono text-base">{q}</span>
       </h1>
-      <p className="text-sm text-muted-foreground mb-6">
+      <p className="text-sm text-muted-foreground mb-4">
         Mencari di semua workspace yang Anda ikuti.
       </p>
 
-      <div className="mb-6 flex items-center gap-3">
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_all">Semua tipe</SelectItem>
-            <SelectItem value="kebijakan">Kebijakan</SelectItem>
-            <SelectItem value="sop">SOP</SelectItem>
-            <SelectItem value="juknis">Juknis</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {activeFilters.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Filter aktif:</span>
+          {activeFilters.map((f) => (
+            <Badge key={f.key} variant="secondary" className="gap-1 pl-2 pr-1 py-0.5 text-xs">
+              {f.icon}
+              <span>{f.label}</span>
+              <button
+                onClick={() => removeFilter(f.key)}
+                aria-label={`Hapus ${f.label}`}
+                className="ml-0.5 rounded-sm hover:bg-background/80 p-0.5"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
 
       {q.trim().length < 2 && (
         <div className="text-center text-sm text-muted-foreground p-12">
@@ -56,6 +93,7 @@ export function GlobalSearchPage() {
       {query.data && query.data.length === 0 && q.trim().length >= 2 && (
         <div className="text-center text-sm text-muted-foreground p-12">
           Tidak ada hasil untuk "{q}"
+          {activeFilters.length > 0 && ' dengan filter di atas'}
         </div>
       )}
 

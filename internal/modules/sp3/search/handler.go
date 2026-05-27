@@ -34,10 +34,16 @@ func (h *Handler) searchAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query().Get("q")
-	typeFilter := r.URL.Query().Get("type")
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	wsID, _ := strconv.ParseInt(r.URL.Query().Get("workspace"), 10, 64)
 
-	hits, err := h.svc.SearchAll(r.Context(), uid, q, typeFilter, limit)
+	filters := SearchAllFilters{
+		Type:        r.URL.Query().Get("type"),
+		Status:      r.URL.Query().Get("status"),
+		WorkspaceID: wsID,
+	}
+
+	hits, err := h.svc.SearchAll(r.Context(), uid, q, filters, limit)
 	if err != nil {
 		apierror.Write(w, r, apierror.Internal(err))
 		return

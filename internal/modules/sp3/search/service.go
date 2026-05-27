@@ -97,10 +97,19 @@ func (s *Service) Search(ctx context.Context, callerID, workspaceID int64, q str
 	return out, rows.Err()
 }
 
+// SearchAllFilters are the optional facet filters supported by global
+// search. Empty fields are ignored. workspaceID=0 means any workspace.
+type SearchAllFilters struct {
+	Type        string
+	WorkspaceID int64
+	Status      string
+}
+
 // SearchAll runs the same FTS query as Search but across every workspace
 // the caller is a member of (via sp3_workspace_member). Each hit carries
-// its workspace id + name so the UI can render context.
-func (s *Service) SearchAll(ctx context.Context, callerID int64, q string, typeFilter string, limit int) ([]Hit, error) {
+// its workspace id + name so the UI can render context. Optional facet
+// filters (type, workspace, status) narrow the result set further.
+func (s *Service) SearchAll(ctx context.Context, callerID int64, q string, f SearchAllFilters, limit int) ([]Hit, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
@@ -108,11 +117,21 @@ func (s *Service) SearchAll(ctx context.Context, callerID int64, q string, typeF
 		return []Hit{}, nil
 	}
 
-	typeCond := ""
+	conds := ""
 	args := []any{q, callerID, limit}
-	if typeFilter != "" {
-		typeCond = " AND d.type = $4"
-		args = append(args, typeFilter)
+	add := func(col, val string) {
+		args = append(args, val)
+		conds += fmt.Sprintf(" AND %s = $%d", col, len(args))
+	}
+	if f.Type != "" {
+		add("d.type", f.Type)
+	}
+	if f.Status != "" {
+		add("d.status::text", f.Status)
+	}
+	if f.WorkspaceID != 0 {
+		args = append(args, f.WorkspaceID)
+		conds += fmt.Sprintf(" AND d.workspace_id = $%d", len(args))
 	}
 	query := fmt.Sprintf(`
 		SELECT d.id, d.title, d.type, d.document_number, d.status,
@@ -132,7 +151,7 @@ func (s *Service) SearchAll(ctx context.Context, callerID int64, q string, typeF
 		  %s
 		ORDER BY rank DESC, d.id DESC
 		LIMIT $3
-	`, typeCond)
+	`, conds)
 
 	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
