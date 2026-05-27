@@ -34,6 +34,11 @@ type Hit struct {
 	Snippet        string  `json:"snippet"`
 	HasPDF         bool    `json:"has_pdf"`
 	Rank           float64 `json:"rank"`
+	// Populated by SearchAll (global search) so the UI can show which
+	// workspace a hit belongs to. Empty when returned from workspace-scoped
+	// Search (caller already knows the workspace).
+	WorkspaceID   int64  `json:"workspace_id,omitempty"`
+	WorkspaceName string `json:"workspace_name,omitempty"`
 }
 
 func (s *Service) Search(ctx context.Context, callerID, workspaceID int64, q string, typeFilter string, limit int) ([]Hit, error) {
@@ -85,6 +90,61 @@ func (s *Service) Search(ctx context.Context, callerID, workspaceID int64, q str
 		var h Hit
 		if err := rows.Scan(&h.DocumentID, &h.Title, &h.Type, &h.DocumentNumber, &h.Status,
 			&h.Rank, &h.Snippet, &h.HasPDF); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// SearchAll runs the same FTS query as Search but across every workspace
+// the caller is a member of (via sp3_workspace_member). Each hit carries
+// its workspace id + name so the UI can render context.
+func (s *Service) SearchAll(ctx context.Context, callerID int64, q string, typeFilter string, limit int) ([]Hit, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if q == "" {
+		return []Hit{}, nil
+	}
+
+	typeCond := ""
+	args := []any{q, callerID, limit}
+	if typeFilter != "" {
+		typeCond = " AND d.type = $4"
+		args = append(args, typeFilter)
+	}
+	query := fmt.Sprintf(`
+		SELECT d.id, d.title, d.type, d.document_number, d.status,
+		       coalesce(ts_rank(d.search_tsv, q) + ts_rank(s.body_tsv, q), 0) AS rank,
+		       coalesce(ts_headline('simple', s.body_text, q,
+		         'MaxFragments=2,MinWords=5,MaxWords=15'), '') AS snippet,
+		       EXISTS(SELECT 1 FROM sp3_document_import i WHERE i.document_id = d.id) AS has_pdf,
+		       d.workspace_id, w.name AS workspace_name
+		FROM sp3_document d
+		JOIN sp3_workspace_member m
+		  ON m.workspace_id = d.workspace_id AND m.user_id = $2
+		JOIN sp3_workspace w ON w.id = d.workspace_id
+		LEFT JOIN sp3_document_search s ON s.document_id = d.id
+		CROSS JOIN plainto_tsquery('simple', $1) q
+		WHERE d.status != 'archived'
+		  AND (d.search_tsv @@ q OR s.body_tsv @@ q)
+		  %s
+		ORDER BY rank DESC, d.id DESC
+		LIMIT $3
+	`, typeCond)
+
+	rows, err := s.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("search all query: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Hit
+	for rows.Next() {
+		var h Hit
+		if err := rows.Scan(&h.DocumentID, &h.Title, &h.Type, &h.DocumentNumber, &h.Status,
+			&h.Rank, &h.Snippet, &h.HasPDF, &h.WorkspaceID, &h.WorkspaceName); err != nil {
 			return nil, err
 		}
 		out = append(out, h)

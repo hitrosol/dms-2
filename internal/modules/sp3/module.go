@@ -407,6 +407,11 @@ func (m *Module) MountRoutes(r chi.Router) {
 			searchHandler.MountWorkspaceScoped,
 		)
 
+		// Global cross-workspace search: GET /sp3/search?q=…
+		// Filters by sp3_workspace_member so users only see docs from
+		// workspaces they belong to.
+		searchHandler.MountGlobal(r)
+
 		// Doc-scoped: /sp3/import/{docID}/file
 		importHandler.MountDocScoped(r)
 

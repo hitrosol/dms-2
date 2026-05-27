@@ -1,6 +1,8 @@
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Search, Bell, PanelLeftOpen } from 'lucide-react';
 import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
 import { useSidebarLayout } from './SidebarLayoutContext';
 
 // Map URL segments to human labels for breadcrumb
@@ -28,6 +30,59 @@ function labelFor(seg: string): string {
   if (segmentLabels[seg]) return segmentLabels[seg];
   if (/^\d+$/.test(seg)) return `#${seg}`;
   return seg.charAt(0).toUpperCase() + seg.slice(1);
+}
+
+function TopbarSearch() {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const [params] = useSearchParams();
+  // Keep the topbar input in sync with the URL when landing on /sp3/search?q=…
+  const initial = loc.pathname === '/sp3/search' ? (params.get('q') ?? '') : '';
+  const [q, setQ] = useState(initial);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (loc.pathname === '/sp3/search') {
+      setQ(params.get('q') ?? '');
+    }
+  }, [loc.pathname, params]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const submit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const term = q.trim();
+    if (term.length < 2) return;
+    nav(`/sp3/search?q=${encodeURIComponent(term)}`);
+  };
+
+  return (
+    <form onSubmit={submit} className="relative">
+      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+      <Input
+        ref={inputRef}
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Cari semua dokumen…"
+        className="h-8 pl-8 pr-12 w-56 md:w-72 text-sm"
+        aria-label="Cari dokumen"
+      />
+      <kbd className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground border border-border rounded px-1 py-0.5 font-mono pointer-events-none">
+        ⌘K
+      </kbd>
+    </form>
+  );
 }
 
 export function Topbar() {
@@ -81,13 +136,10 @@ export function Topbar() {
         </nav>
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        <Button variant="ghost" size="icon" disabled title="Search (placeholder)">
-          <Search className="w-4 h-4" />
-        </Button>
+        <TopbarSearch />
         <Button variant="ghost" size="icon" disabled title="Notifications (placeholder)">
           <Bell className="w-4 h-4" />
         </Button>
-        <kbd className="text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5 ml-1 font-mono">⌘K</kbd>
       </div>
     </header>
   );

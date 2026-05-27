@@ -21,6 +21,34 @@ func (h *Handler) MountWorkspaceScoped(r chi.Router) {
 	r.Get("/search", h.search)
 }
 
+// MountGlobal attaches GET /search at the module root, searching across
+// every workspace the caller is a member of.
+func (h *Handler) MountGlobal(r chi.Router) {
+	r.Get("/search", h.searchAll)
+}
+
+func (h *Handler) searchAll(w http.ResponseWriter, r *http.Request) {
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	q := r.URL.Query().Get("q")
+	typeFilter := r.URL.Query().Get("type")
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+
+	hits, err := h.svc.SearchAll(r.Context(), uid, q, typeFilter, limit)
+	if err != nil {
+		apierror.Write(w, r, apierror.Internal(err))
+		return
+	}
+	if hits == nil {
+		hits = []Hit{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": hits})
+}
+
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	uid, ok := auth.UserIDFromContext(r.Context())
 	if !ok {
