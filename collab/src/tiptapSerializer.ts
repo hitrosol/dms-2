@@ -30,6 +30,54 @@ function jsonFromXmlFragment(frag: Y.XmlFragment): unknown {
   return { type: "doc", content: children };
 }
 
+// seedYjsXmlFromTipTapJSON populates a fresh Y.Doc's XmlFragment with the
+// content of a TipTap doc JSON. Inverse of tiptapJSONFromYjsXml.
+// Used by the import worker to materialize OCR output into a Yjs state
+// the editor will load on first open.
+//
+// The TipTap shape we accept: { type:"doc", content:[ <node>... ] }
+// where node = { type:string, attrs?:object, content?:[node], marks?:[mark], text?:string }
+// and mark = { type:string, attrs?:object }.
+export function seedYjsXmlFromTipTapJSON(doc: Y.Doc, json: any): void {
+  const frag = doc.getXmlFragment(FRAGMENT_KEY);
+  if (frag.length > 0) return; // never overwrite live content
+  const content: any[] = Array.isArray(json?.content) ? json.content : [];
+  const nodes = content.map(nodeFromTipTap).filter(Boolean) as (Y.XmlElement | Y.XmlText)[];
+  if (nodes.length > 0) frag.push(nodes);
+}
+
+function nodeFromTipTap(node: any): Y.XmlElement | Y.XmlText | null {
+  if (!node || typeof node !== "object") return null;
+  if (node.type === "text") {
+    const text = typeof node.text === "string" ? node.text : "";
+    if (text.length === 0) return null;
+    const attrs = marksToAttrs(node.marks);
+    const t = new Y.XmlText();
+    t.insert(0, text, attrs);
+    return t;
+  }
+  const el = new Y.XmlElement(String(node.type ?? "paragraph"));
+  if (node.attrs && typeof node.attrs === "object") {
+    for (const [k, v] of Object.entries(node.attrs)) {
+      el.setAttribute(k, v as any);
+    }
+  }
+  const children = Array.isArray(node.content) ? node.content : [];
+  const yChildren = children.map(nodeFromTipTap).filter(Boolean) as (Y.XmlElement | Y.XmlText)[];
+  if (yChildren.length > 0) el.push(yChildren);
+  return el;
+}
+
+function marksToAttrs(marks: any): Record<string, any> | undefined {
+  if (!Array.isArray(marks) || marks.length === 0) return undefined;
+  const out: Record<string, any> = {};
+  for (const m of marks) {
+    if (!m || typeof m !== "object" || !m.type) continue;
+    out[String(m.type)] = m.attrs && typeof m.attrs === "object" ? m.attrs : true;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function jsonFromXmlElement(el: Y.XmlElement): unknown {
   const attrs: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(el.getAttributes())) attrs[k] = v;

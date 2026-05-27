@@ -1,7 +1,7 @@
 import * as http from "node:http";
 import * as Y from "yjs";
 import { env } from "./env.js";
-import { tiptapJSONFromYjsXml } from "./tiptapSerializer.js";
+import { tiptapJSONFromYjsXml, seedYjsXmlFromTipTapJSON } from "./tiptapSerializer.js";
 import { tiptapJSONWithDiff, type AuthorMap } from "./diff.js";
 
 // Listens on an internal-only HTTP port (separate from Hocuspocus WS port).
@@ -15,6 +15,7 @@ export function startMaterializeServer(port: number) {
     try {
       if (req.url === "/internal/materialize") return handleMaterialize(req, res);
       if (req.url === "/internal/diff") return handleDiff(req, res);
+      if (req.url === "/internal/seed") return handleSeed(req, res);
       res.statusCode = 404; res.end();
     } catch (err: any) {
       console.error("materialize server error", err);
@@ -78,6 +79,22 @@ async function handleDiff(req: http.IncomingMessage, res: http.ServerResponse) {
   const tiptap = tiptapJSONWithDiff(cur, prev, authors);
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify({ content_json: tiptap }));
+}
+
+// /internal/seed body shape:
+//   { content_json: <TipTap doc JSON> }
+// Returns: { update: "<base64 Yjs update>" } — a single encodeStateAsUpdate
+// of a fresh Y.Doc seeded from the given TipTap content. Caller (Go import
+// worker) appends this to sp3_document_yjs_update so the editor loads it
+// on first open.
+async function handleSeed(req: http.IncomingMessage, res: http.ServerResponse) {
+  const body = await readBody(req);
+  const parsed = JSON.parse(body);
+  const doc = new Y.Doc();
+  seedYjsXmlFromTipTapJSON(doc, parsed.content_json ?? {});
+  const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify({ update }));
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {

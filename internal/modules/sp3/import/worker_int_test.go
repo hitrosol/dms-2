@@ -23,7 +23,7 @@ type stubDocs struct {
 	approveCall map[int64]bool
 }
 
-func (s *stubDocs) UpdateBodyJSON(ctx context.Context, docID int64, body json.RawMessage) error {
+func (s *stubDocs) UpdateBodyJSON(ctx context.Context, docID, _ int64, body json.RawMessage) error {
 	_, err := s.pool.Exec(ctx, `UPDATE sp3_document SET updated_at = now() WHERE id = $1`, docID)
 	return err
 }

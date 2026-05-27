@@ -14,11 +14,16 @@ import (
 	"dms-2/internal/modules/sp3/import/ocr"
 )
 
-// DocStore is the narrow interface the worker uses to update document
-// body and transition to approved. Implemented by document.Service via
-// adapter in module.go.
+// DocStore is the narrow interface the worker uses to seed the imported
+// document body into the live editor state and transition to approved.
+// Implemented in sp3/module.go via importDocAdapter, which wraps the
+// collab sidecar's /internal/seed endpoint + writes the resulting Yjs
+// update to sp3_document_yjs_update so the editor loads it on first open.
+//
+// userID is the uploader and is recorded as the authoring user of the
+// seed update — useful for blame / audit but not workflow-meaningful.
 type DocStore interface {
-	UpdateBodyJSON(ctx context.Context, docID int64, bodyJSON json.RawMessage) error
+	UpdateBodyJSON(ctx context.Context, docID, userID int64, bodyJSON json.RawMessage) error
 	TransitionToApproved(ctx context.Context, docID, callerUserID int64, note string) error
 }
 
@@ -107,7 +112,7 @@ func (w *Worker) process(ctx context.Context, row *Row) {
 	}
 
 	prov, err := ocr.NewProvider(w.defaultProv)
-	if err != nil {
+	if err != nil && !errors.Is(err, ocr.ErrProviderNotConfigured) {
 		w.failOrRetry(ctx, row, fmt.Errorf("provider init: %w", err))
 		return
 	}
@@ -121,7 +126,11 @@ func (w *Worker) process(ctx context.Context, row *Row) {
 		return
 	}
 
-	if err := w.docs.UpdateBodyJSON(ctx, row.DocumentID, result.BodyJSON); err != nil {
+	uploaderID := int64(0)
+	if row.UploadedBy != nil {
+		uploaderID = *row.UploadedBy
+	}
+	if err := w.docs.UpdateBodyJSON(ctx, row.DocumentID, uploaderID, result.BodyJSON); err != nil {
 		slog.Error("sp3 import: update body", "doc_id", row.DocumentID, "err", err)
 	}
 	if err := w.search.UpsertSearchText(ctx, row.DocumentID, result.ExtractedText); err != nil {

@@ -113,6 +113,39 @@ func (c *HTTPYjsCodec) MaterializeDiff(ctx context.Context, chunks, prevChunks [
 	return out.ContentJSON, nil
 }
 
+type seedRequest struct {
+	ContentJSON json.RawMessage `json:"content_json"`
+}
+
+type seedResponse struct {
+	Update []byte `json:"update"` // base64-decoded by encoding/json
+}
+
+// Seed asks the sidecar to construct a fresh Y.Doc from a TipTap JSON body
+// and return its encoded Yjs update binary. The caller appends this binary
+// to sp3_document_yjs_update so the editor sees it on next load. Used by
+// the import worker after OCR completes.
+func (c *HTTPYjsCodec) Seed(ctx context.Context, contentJSON json.RawMessage) ([]byte, error) {
+	payload, err := json.Marshal(seedRequest{ContentJSON: contentJSON})
+	if err != nil { return nil, err }
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/seed", bytes.NewReader(payload))
+	if err != nil { return nil, err }
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Internal-Token", c.Token)
+	resp, err := c.Client.Do(req)
+	if err != nil { return nil, fmt.Errorf("collab seed: %w", err) }
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("collab seed status %d: %s", resp.StatusCode, body)
+	}
+	var out seedResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode seed: %w", err)
+	}
+	return out.Update, nil
+}
+
 // Materialize sends the per-chunk Yjs state to Hocuspocus, which applies
 // each chunk sequentially into a fresh Y.Doc and returns both the merged
 // single update binary and the TipTap JSON representation.

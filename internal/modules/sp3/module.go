@@ -8,6 +8,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"strconv"
@@ -152,7 +153,7 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 		envDef("SP3_IMPORT_STORAGE_DIR", "data/sp3/import"),
 		envInt("SP3_IMPORT_MAX_PDF_MB", 50),
 	)
-	docAdapter := importDocAdapter{docSvc: m.docSvc, db: deps.DB}
+	docAdapter := importDocAdapter{docSvc: m.docSvc, codec: docCodec, db: deps.DB}
 	m.importWorker = sp3import.NewWorker(importRepo, docAdapter, searchSync, audAdapter)
 
 	return nil
@@ -528,18 +529,52 @@ func (a importAuditAdapter) Log(ctx context.Context, action string, docID int64,
 }
 
 // importDocAdapter implements sp3import.DocStore (worker side).
-// Phase 1 NOTE: body is owned by Yjs collab. Worker writes search text +
-// import row; Yjs lazy-seed from extracted_text is a follow-up task.
-// UpdateBodyJSON intentionally just touches updated_at for now.
+// Body lives in Yjs (collab sidecar). The worker seeds the empty doc by:
+//   1. Asking the sidecar to build a fresh Y.Doc from extracted TipTap JSON
+//      and return its encoded update binary (codec.Seed).
+//   2. INSERT-ing that binary into sp3_document_yjs_update. The editor's
+//      next GetForLoad picks it up via LoadStateWithReplay.
+//
+// This runs once per import. If a user already touched the doc (oplog
+// non-empty) the seed would clobber that — guard at INSERT time.
 type importDocAdapter struct {
 	docSvc *document.Service
+	codec  *document.HTTPYjsCodec
 	db     *pgxpool.Pool
 }
 
-func (a importDocAdapter) UpdateBodyJSON(ctx context.Context, docID int64, body json.RawMessage) error {
-	_, err := a.db.Exec(ctx,
-		`UPDATE sp3_document SET updated_at = now() WHERE id = $1`, docID)
-	return err
+func (a importDocAdapter) UpdateBodyJSON(ctx context.Context, docID, userID int64, body json.RawMessage) error {
+	if len(body) == 0 {
+		return nil
+	}
+	update, err := a.codec.Seed(ctx, body)
+	if err != nil {
+		return fmt.Errorf("seed yjs: %w", err)
+	}
+	if len(update) == 0 {
+		return nil
+	}
+	// Skip if the doc already has live edits — never overwrite user content.
+	var existing int
+	if err := a.db.QueryRow(ctx,
+		`SELECT COUNT(*) FROM sp3_document_yjs_update WHERE document_id = $1 LIMIT 1`,
+		docID).Scan(&existing); err != nil {
+		return fmt.Errorf("check existing updates: %w", err)
+	}
+	if existing > 0 {
+		return nil
+	}
+	if _, err := a.db.Exec(ctx,
+		`INSERT INTO sp3_document_yjs_update (document_id, user_id, update_data, byte_len)
+		 VALUES ($1, $2, $3, $4)`,
+		docID, userID, update, len(update)); err != nil {
+		return fmt.Errorf("insert yjs seed: %w", err)
+	}
+	if _, err := a.db.Exec(ctx,
+		`UPDATE sp3_document SET updated_at = now() WHERE id = $1`, docID); err != nil {
+		return fmt.Errorf("touch doc: %w", err)
+	}
+	return nil
 }
 
 func (a importDocAdapter) TransitionToApproved(ctx context.Context, docID, uid int64, note string) error {
