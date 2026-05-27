@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -125,12 +126,13 @@ func (a docLikeAdapter) CreatedBy() int64 {
 }
 
 type Service struct {
-	repo     *Repository
-	roles    RoleResolver
-	codec    Materializer
-	notifier WorkflowNotifier // may be nil — no-op when nil
-	auditLog AuditLogger      // may be nil — no-op when nil (tests)
-	validate *validator.Validate
+	repo       *Repository
+	roles      RoleResolver
+	codec      Materializer
+	notifier   WorkflowNotifier // may be nil — no-op when nil
+	auditLog   AuditLogger      // may be nil — no-op when nil (tests)
+	searchSync *SearchSync      // may be nil — no-op when nil (tests)
+	validate   *validator.Validate
 }
 
 func NewService(repo *Repository, roles RoleResolver, codec Materializer, notifier WorkflowNotifier, auditLog AuditLogger) *Service {
@@ -143,6 +145,11 @@ func NewService(repo *Repository, roles RoleResolver, codec Materializer, notifi
 		validate: validator.New(validator.WithRequiredStructEnabled()),
 	}
 }
+
+// SetSearchSync wires the FTS body-text syncer. Optional — when nil the
+// service simply skips body-text upserts. Kept out of NewService so the
+// existing call sites and tests don't churn.
+func (s *Service) SetSearchSync(ss *SearchSync) { s.searchSync = ss }
 
 // hasAny returns true if any role in `held` is in the allowed set.
 func hasAny(held []string, allowed map[string]bool) bool {
@@ -408,11 +415,14 @@ func (s *Service) CreateSnapshot(ctx context.Context, docID, userID int64, in Cr
 	mat, err := s.codec.Materialize(ctx, docID, chunks)
 	if err != nil { return nil, fmt.Errorf("materialize: %w", err) }
 
-	return s.repo.CreateSnapshot(ctx, SnapshotInput{
+	snap, err := s.repo.CreateSnapshot(ctx, SnapshotInput{
 		DocumentID: docID, TakenBy: userID, Kind: in.Kind, Label: in.Label,
 		WorkflowStatus: doc.Status, YjsState: mat.MergedState, ContentJSON: mat.ContentJSON,
 		LastUpdateID: lastUpdateID,
 	})
+	if err != nil { return nil, err }
+	s.syncSearchText(ctx, docID, mat.ContentJSON)
+	return snap, nil
 }
 
 // CreateAutoSnapshot is invoked by the collab sidecar after a debounce
@@ -431,13 +441,28 @@ func (s *Service) CreateAutoSnapshot(ctx context.Context, docID, userID int64) (
 
 	mat, err := s.codec.Materialize(ctx, docID, chunks)
 	if err != nil { return nil, fmt.Errorf("materialize: %w", err) }
-	return s.repo.CreateSnapshot(ctx, SnapshotInput{
+	snap, err := s.repo.CreateSnapshot(ctx, SnapshotInput{
 		DocumentID: docID, TakenBy: userID, Kind: "auto", Label: nil,
 		WorkflowStatus: doc.Status,
 		YjsState:       mat.MergedState,
 		ContentJSON:    mat.ContentJSON,
 		LastUpdateID:   lastUpdateID,
 	})
+	if err != nil { return nil, err }
+	s.syncSearchText(ctx, docID, mat.ContentJSON)
+	return snap, nil
+}
+
+// syncSearchText pushes the materialized body text into sp3_document_search
+// so FTS body queries work. Best-effort: failure is logged but doesn't
+// fail the surrounding snapshot operation.
+func (s *Service) syncSearchText(ctx context.Context, docID int64, body json.RawMessage) {
+	if s.searchSync == nil || len(body) == 0 {
+		return
+	}
+	if err := s.searchSync.SyncFromBodyJSON(ctx, docID, body); err != nil {
+		slog.Warn("sp3 search sync failed", "doc_id", docID, "err", err)
+	}
 }
 
 // UpdateSnapshotLabel renames or unlabels (when label is nil/empty) a snapshot.

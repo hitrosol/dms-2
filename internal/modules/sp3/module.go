@@ -143,6 +143,7 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	// PDF import infrastructure (F17)
 	importRepo := sp3import.NewRepository(deps.DB)
 	searchSync := document.NewSearchSync(deps.DB)
+	m.docSvc.SetSearchSync(searchSync) // body_text sync at snapshot time
 	audAdapter := importAuditAdapter{audit: m.auditSvc}
 
 	m.importSvc = sp3import.NewService(
