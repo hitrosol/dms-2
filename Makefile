@@ -54,8 +54,13 @@ e2e:
 seed-e2e:
 	go run ./cmd/seed-e2e
 
-seed-demo: ## Seed insurance demo data (requires sidecar running)
-	go run ./cmd/seed-demo
+# Seed insurance demo data. Brings up DB + collab sidecar (body seeding +
+# workflow materialization call the sidecar's /internal endpoints), loads .env,
+# and points the codec at the sidecar's materialize port.
+seed-demo: db-up collab-up
+	@(set -a && . ./.env && set +a && \
+	  COLLAB_MATERIALIZE_URL=http://localhost:1235 \
+	  go run ./cmd/seed-demo)
 
 # Full E2E loop. Brings up DB + collab sidecar, builds + embeds the frontend,
 # seeds fixtures, runs Go server, kicks off Playwright, then cleans up.
