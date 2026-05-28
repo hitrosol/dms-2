@@ -1,4 +1,4 @@
-.PHONY: dev test test-int build migrate seed lint tidy db-up db-down web-embed dev-full e2e
+.PHONY: dev test test-int build migrate seed seed-demo lint tidy db-up db-down web-embed dev-full e2e
 
 db-up:
 	docker compose up -d postgres
@@ -53,6 +53,9 @@ e2e:
 
 seed-e2e:
 	go run ./cmd/seed-e2e
+
+seed-demo: ## Seed insurance demo data (requires sidecar running)
+	go run ./cmd/seed-demo
 
 # Full E2E loop. Brings up DB + collab sidecar, builds + embeds the frontend,
 # seeds fixtures, runs Go server, kicks off Playwright, then cleans up.
