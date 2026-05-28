@@ -70,7 +70,7 @@ func main() {
 	}
 	logger.Info("seed-demo: identity done", "workspace_id", s.WorkspaceID, "users", len(s.UserIDs))
 
-	if err := seedDocuments(ctx, pool, docSvc, search, codec, s); err != nil {
+	if err := seedDocuments(ctx, pool, docSvc, search, codec, s, logger); err != nil {
 		logger.Error("seed documents", "err", err)
 		os.Exit(1)
 	}

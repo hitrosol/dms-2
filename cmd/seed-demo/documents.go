@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dms-2/internal/modules/core/auth"
@@ -39,11 +41,24 @@ func chainTo(target string) []edge {
 }
 
 func seedDocuments(ctx context.Context, pool *pgxpool.Pool, svc *document.Service,
-	search *document.SearchSync, codec *document.HTTPYjsCodec, s *seeded) error {
+	search *document.SearchSync, codec *document.HTTPYjsCodec, s *seeded, logger *slog.Logger) error {
 	for _, d := range demoDocs() {
 		creatorID, ok := s.UserIDs[d.Creator]
 		if !ok {
 			return fmt.Errorf("unknown creator %q", d.Creator)
+		}
+
+		// Idempotency: skip if a document with this title already exists in the workspace.
+		var existingID int64
+		err := pool.QueryRow(ctx,
+			`SELECT id FROM sp3_document WHERE workspace_id=$1 AND title=$2 LIMIT 1`,
+			s.WorkspaceID, d.Title).Scan(&existingID)
+		if err == nil {
+			logger.Info("seed-demo: document exists, skipping", "title", d.Title, "id", existingID)
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("check existing %q: %w", d.Title, err)
 		}
 
 		// 1. Create via service (emits doc.create audit; actor = creator).
@@ -88,7 +103,7 @@ func seedDocuments(ctx context.Context, pool *pgxpool.Pool, svc *document.Servic
 			}
 		}
 
-		slog.Info("seed-demo: document", "title", d.Title, "id", created.ID, "status", d.TargetStatus)
+		logger.Info("seed-demo: document", "title", d.Title, "id", created.ID, "status", d.TargetStatus)
 	}
 	return nil
 }

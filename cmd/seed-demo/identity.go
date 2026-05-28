@@ -124,7 +124,13 @@ func ensureUser(ctx context.Context, pool *pgxpool.Pool, userRepo *user.Reposito
 		return 0, fmt.Errorf("lookup: %w", err)
 	}
 	email := u.Email
-	p, err := partnerRepo.Create(ctx, partner.CreateInput{Kind: partner.KindPerson, Name: u.Name, Email: &email})
+	p, err := partnerRepo.Create(ctx, partner.CreateInput{
+		Kind:    partner.KindPerson,
+		Name:    u.Name,
+		Email:   &email,
+		Address: &partner.AddressInput{City: &u.City},
+		Person:  &partner.PersonFieldsInput{Gender: &u.Gender},
+	})
 	if err != nil {
 		return 0, fmt.Errorf("partner: %w", err)
 	}
@@ -148,27 +154,47 @@ func ensureUser(ctx context.Context, pool *pgxpool.Pool, userRepo *user.Reposito
 }
 
 func ensureWorkspace(ctx context.Context, pool *pgxpool.Pool, createdBy int64) (int64, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("workspace begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL app.current_user_id = '%d'", createdBy)); err != nil {
+		return 0, fmt.Errorf("workspace set guc: %w", err)
+	}
 	var id int64
-	err := pool.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO sp3_workspace (name, slug, created_by, updated_by)
 		VALUES ($1, $2, $3, $3)
 		ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
-		RETURNING id`, wsName, wsSlug, createdBy).Scan(&id)
-	if err != nil {
+		RETURNING id`, wsName, wsSlug, createdBy).Scan(&id); err != nil {
 		return 0, fmt.Errorf("workspace upsert: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("workspace commit: %w", err)
 	}
 	return id, nil
 }
 
 func ensureTeam(ctx context.Context, pool *pgxpool.Pool, wsID int64, name string, createdBy int64) (int64, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("team begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL app.current_user_id = '%d'", createdBy)); err != nil {
+		return 0, fmt.Errorf("team set guc: %w", err)
+	}
 	var id int64
-	err := pool.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO sp3_team (workspace_id, name, created_by, updated_by)
 		VALUES ($1, $2, $3, $3)
 		ON CONFLICT (workspace_id, name) DO UPDATE SET name = EXCLUDED.name
-		RETURNING id`, wsID, name, createdBy).Scan(&id)
-	if err != nil {
+		RETURNING id`, wsID, name, createdBy).Scan(&id); err != nil {
 		return 0, fmt.Errorf("team upsert: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("team commit: %w", err)
 	}
 	return id, nil
 }
