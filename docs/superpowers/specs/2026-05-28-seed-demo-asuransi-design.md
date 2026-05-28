@@ -59,6 +59,20 @@ All 10 are workspace members. Roles assigned via `sp3_workspace_role_assignment`
 | **kebijakan** | Perlindungan Data Nasabah · Anti-Fraud Klaim · Komisi Agen · Retensi Dokumen Polis |
 | **juknis** | Pengisian Form SPAJ · Verifikasi Dokumen Klaim · Penggunaan Aplikasi Agen · Perhitungan Premi *(Mermaid: premium calc flow)* |
 
+### Body format
+
+Bodies are **TipTap / ProseMirror JSON** (not raw HTML) — the editor's content model. Headings are real semantic nodes (`heading` with `attrs.level` 1–3), rendering as Heading 1/2/3 in the editor. Available node/mark types (from `editor/extensions.ts`): heading (levels 1–3), paragraph, bold/italic/strike/code marks, bulletList, orderedList, taskList, blockquote, codeBlock, horizontalRule, link, table (+row/cell/header), image, columns layout, diagram (Mermaid).
+
+### Document structure templates (baked into each doc)
+
+Every document follows a baseline structure so they look like real controlled documents. H1 = title, H2 = sections.
+
+- **SOP** (H1 title) → H2 sections: **Tujuan**, **Ruang Lingkup**, **Definisi**, **Prosedur** (orderedList of steps; Mermaid flow where noted), **Dokumen Terkait**.
+- **Kebijakan** (H1 title) → H2 sections: **Dasar Kebijakan**, **Ruang Lingkup**, **Pernyataan Kebijakan** (bulletList), **Tanggung Jawab**, **Sanksi**.
+- **Juknis** (H1 title) → H2 sections: **Pendahuluan**, **Persiapan**, **Langkah-langkah** (orderedList; Mermaid flow where noted), **Catatan Penting** (blockquote/table where relevant).
+
+Content is realistic insurance-domain prose per title (not lorem ipsum). At least one document includes a table (e.g., Perhitungan Premi rate table) to showcase the table node.
+
 ### Diagrams
 
 Mermaid only (renders client-side from `source` text; no baked preview needed). Node shape:
