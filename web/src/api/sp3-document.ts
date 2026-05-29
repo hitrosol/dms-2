@@ -15,6 +15,10 @@ export async function fetchDocumentsInWorkspace(workspaceId: number): Promise<Do
   return api<Document[]>(`/sp3/workspace/${workspaceId}/document`);
 }
 
+export async function fetchFavoriteDocuments(): Promise<Document[]> {
+  return api<Document[]>(`/sp3/favorites/documents`);
+}
+
 export async function fetchDocument(id: number): Promise<Document> {
   return api<Document>(`/sp3/document/${id}`);
 }

@@ -1003,6 +1003,12 @@ func (s *Service) UnfavoriteDoc(ctx context.Context, docID, userID int64) error 
 	return s.repo.RemoveFavorite(ctx, docID, userID)
 }
 
+// ListFavoriteDocs returns the caller's favorited documents across workspaces
+// they belong to. Per-user favorites + membership join gate access.
+func (s *Service) ListFavoriteDocs(ctx context.Context, userID int64) ([]*Document, error) {
+	return s.repo.ListFavorites(ctx, userID)
+}
+
 func (s *Service) GetPublishedByID(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {
 	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
 	if err != nil { return nil, err }

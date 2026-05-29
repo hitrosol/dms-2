@@ -13,9 +13,11 @@ import {
   type PersistedSidebarState,
 } from '@/modules/sp3/state/sidebarState';
 import { fetchWorkspaces, deleteWorkspace } from '@/api/sp3-workspace';
-import { favoriteWorkspace, unfavoriteWorkspace } from '@/api/sp3-favorite';
+import { favoriteWorkspace, unfavoriteWorkspace, unfavoriteDocument } from '@/api/sp3-favorite';
+import { fetchFavoriteDocuments } from '@/api/sp3-document';
 import { ApiError } from '@/api/types';
 import type { Workspace } from '@/modules/sp3/workspaces/types';
+import type { Document } from '@/modules/sp3/documents/types';
 import { Button } from '@/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -68,6 +70,7 @@ export function Sp3Sidebar() {
   const qc = useQueryClient();
   const params = useParams();
   const activeWorkspaceId = params.id ? Number(params.id) : null;
+  const activeDocId = params.docId ? Number(params.docId) : null;
 
   const [state, setState] = useState<PersistedSidebarState>(() => loadSidebarState());
   const [pendingDelete, setPendingDelete] = useState<{ id: number; name: string } | null>(null);
@@ -118,6 +121,32 @@ export function Sp3Sidebar() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['sp3-workspaces'] });
+    },
+  });
+
+  const favDocsQuery = useQuery({
+    queryKey: ['sp3-favorite-documents'],
+    queryFn: fetchFavoriteDocuments,
+  });
+
+  const docUnfavoriteMut = useMutation({
+    mutationFn: (docId: number) => unfavoriteDocument(docId),
+    onMutate: async (docId) => {
+      await qc.cancelQueries({ queryKey: ['sp3-favorite-documents'] });
+      const prev = qc.getQueryData<Document[]>(['sp3-favorite-documents']);
+      qc.setQueryData<Document[]>(['sp3-favorite-documents'], (old) =>
+        (old ?? []).filter((d) => d.id !== docId),
+      );
+      return { prev };
+    },
+    onError: (_e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['sp3-favorite-documents'], ctx.prev);
+      toast.error('Gagal menghapus favorit');
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['sp3-favorite-documents'] });
+      // The doc's row in its workspace tree should reflect the new star state.
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'sp3-documents' });
     },
   });
 
@@ -174,23 +203,40 @@ export function Sp3Sidebar() {
               onToggle={() => toggleSection(key)}
               withStar={key === 'favorites'}
             >
-              {buckets[key].length === 0 ? (
-                <div className="px-6 py-1 text-xs text-muted-foreground italic">
-                  {key === 'favorites' ? 'Belum ada favorit' : 'Belum ada workspace'}
-                </div>
-              ) : (
-                buckets[key].map((w) => (
-                  <WorkspaceRow
-                    key={`${key}-${w.id}`}
-                    ws={w}
-                    active={activeWorkspaceId === w.id}
-                    expanded={state.expandedWorkspaceIds.includes(w.id)}
-                    onToggleExpand={() => toggleWorkspaceExpand(w.id)}
-                    onToggleFavorite={() => favoriteMut.mutate(w)}
-                    onAskDelete={() => setPendingDelete({ id: w.id, name: w.name })}
-                  />
-                ))
-              )}
+              {(() => {
+                const favDocs = key === 'favorites' ? (favDocsQuery.data ?? []) : [];
+                const isEmpty = buckets[key].length === 0 && favDocs.length === 0;
+                if (isEmpty) {
+                  return (
+                    <div className="px-6 py-1 text-xs text-muted-foreground italic">
+                      {key === 'favorites' ? 'Belum ada favorit' : 'Belum ada workspace'}
+                    </div>
+                  );
+                }
+                return (
+                  <>
+                    {buckets[key].map((w) => (
+                      <WorkspaceRow
+                        key={`${key}-${w.id}`}
+                        ws={w}
+                        active={activeWorkspaceId === w.id}
+                        expanded={state.expandedWorkspaceIds.includes(w.id)}
+                        onToggleExpand={() => toggleWorkspaceExpand(w.id)}
+                        onToggleFavorite={() => favoriteMut.mutate(w)}
+                        onAskDelete={() => setPendingDelete({ id: w.id, name: w.name })}
+                      />
+                    ))}
+                    {favDocs.map((d) => (
+                      <FavoriteDocRow
+                        key={`favdoc-${d.id}`}
+                        doc={d}
+                        active={activeDocId === d.id}
+                        onUnfavorite={() => docUnfavoriteMut.mutate(d.id)}
+                      />
+                    ))}
+                  </>
+                );
+              })()}
             </Section>
             {key === 'favorites' && (
               <TemplateNavLink
@@ -243,6 +289,45 @@ export function Sp3Sidebar() {
         onConfirm={() => pendingDelete && deleteMut.mutate(pendingDelete.id)}
       />
     </aside>
+  );
+}
+
+// ── Favorited document row (shown inside the FAVORITES section) ───────────
+
+function FavoriteDocRow({
+  doc,
+  active,
+  onUnfavorite,
+}: {
+  doc: Document;
+  active: boolean;
+  onUnfavorite: () => void;
+}) {
+  return (
+    <Link
+      to={`/sp3/workspaces/${doc.workspace_id}/doc/${doc.id}`}
+      className={cn(
+        'flex items-center gap-2 pl-6 pr-3 py-1 text-xs transition-colors',
+        active ? 'bg-accent text-accent-foreground font-medium' : 'text-muted-foreground hover:bg-muted/50',
+      )}
+      title={doc.document_number ? `${doc.document_number} — ${doc.title}` : doc.title}
+    >
+      <FileText className="w-3.5 h-3.5 shrink-0" />
+      <span className="truncate flex-1">{doc.title}</span>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onUnfavorite();
+        }}
+        className="shrink-0 p-0.5 rounded hover:bg-muted"
+        aria-label="Hapus dari favorit"
+        title="Hapus dari favorit"
+      >
+        <Star className="w-3.5 h-3.5 fill-warning text-warning" />
+      </button>
+    </Link>
   );
 }
 

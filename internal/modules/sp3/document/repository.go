@@ -276,6 +276,37 @@ func (r *Repository) RemoveFavorite(ctx context.Context, documentID, userID int6
 	return err
 }
 
+// ListFavorites returns the user's favorited non-archived documents across all
+// workspaces they are still a member of. is_favorite is always true here.
+func (r *Repository) ListFavorites(ctx context.Context, userID int64) ([]*Document, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT d.id, d.workspace_id, d.title, d.type::text, d.document_number, d.status::text,
+		       d.yjs_state_cache, d.yjs_cache_update_id, d.active_editor_count,
+		       TRUE AS is_favorite,
+		       d.created_at, d.created_by, d.updated_at, d.updated_by
+		  FROM sp3_document d
+		  JOIN sp3_document_favorite fav ON fav.document_id = d.id AND fav.user_id = $1
+		  JOIN sp3_workspace_member m ON m.workspace_id = d.workspace_id AND m.user_id = $1
+		 WHERE d.status != 'archived'
+		 ORDER BY d.updated_at DESC`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list favorite documents: %w", err)
+	}
+	defer rows.Close()
+	out := []*Document{}
+	for rows.Next() {
+		var doc Document
+		if err := rows.Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
+			&doc.DocumentNumber, &doc.Status, &doc.YjsStateCache, &doc.YjsCacheUpdateID,
+			&doc.ActiveEditorCount, &doc.IsFavorite,
+			&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy); err != nil {
+			return nil, err
+		}
+		out = append(out, &doc)
+	}
+	return out, rows.Err()
+}
+
 // UpdateTitle patches only the title. Does NOT create a snapshot row.
 func (r *Repository) UpdateTitle(ctx context.Context, id int64, title string) error {
 	tag, err := r.db.Exec(ctx,

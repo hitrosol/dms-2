@@ -50,7 +50,11 @@ export function WorkspaceDocTree({ workspaceId }: Props) {
       if (ctx?.prev) qc.setQueryData(['sp3-documents', workspaceId], ctx.prev);
       toast.error('Gagal mengubah favorit');
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['sp3-documents', workspaceId] }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['sp3-documents', workspaceId] });
+      // Keep the sidebar FAVORITES section (favorited docs) in sync.
+      qc.invalidateQueries({ queryKey: ['sp3-favorite-documents'] });
+    },
   });
 
   if (isLoading) {

@@ -53,6 +53,26 @@ func (h *Handler) MountDocumentRoutes(r chi.Router) {
 	r.Delete("/favorite", h.unfavorite)
 }
 
+// MountFavorites registers root-scoped favorite routes (not under /document/{id}
+// to avoid the {id} param swallowing "favorites").
+func (h *Handler) MountFavorites(r chi.Router) {
+	r.Get("/favorites/documents", h.listFavorites)
+}
+
+func (h *Handler) listFavorites(w http.ResponseWriter, r *http.Request) {
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	out, err := h.svc.ListFavoriteDocs(r.Context(), uid)
+	if err != nil {
+		mapErr(w, r, err)
+		return
+	}
+	writeOK(w, http.StatusOK, out)
+}
+
 func (h *Handler) favorite(w http.ResponseWriter, r *http.Request) {
 	id, err := idParam(r, "id")
 	if err != nil {

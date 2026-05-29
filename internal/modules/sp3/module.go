@@ -419,6 +419,9 @@ func (m *Module) MountRoutes(r chi.Router) {
 		// workspaces they belong to.
 		searchHandler.MountGlobal(r)
 
+		// Favorited documents across workspaces: GET /sp3/favorites/documents
+		docHandler.MountFavorites(r)
+
 		// Doc-scoped: /sp3/import/{docID}/file
 		importHandler.MountDocScoped(r)
 
