@@ -74,6 +74,21 @@ export async function renderPdf(contentJson: unknown, meta: PdfMeta): Promise<Bu
   });
   try {
     const page = await browser.newPage();
+
+    // SSRF guard: the document HTML may contain arbitrary <img src> (or other
+    // resource) URLs. We inline trusted local images on the Go side as data:
+    // URIs; everything else must NOT be fetched by this sandbox-less browser.
+    // Allow only data: resources; abort any http(s)/file/etc. request.
+    await page.setRequestInterception(true);
+    page.on("request", (req) => {
+      const url = req.url();
+      if (url.startsWith("data:") || url.startsWith("about:")) {
+        void req.continue();
+      } else {
+        void req.abort();
+      }
+    });
+
     await page.setContent(html, { waitUntil: "networkidle0", timeout: 30000 });
 
     // Render mermaid diagrams in-page if any exist.

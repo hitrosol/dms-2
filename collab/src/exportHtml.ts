@@ -33,8 +33,10 @@ function wrapMarks(html: string, marks: Node["marks"]): string {
       case "strike": out = `<s>${out}</s>`; break;
       case "code": out = `<code>${out}</code>`; break;
       case "link": {
-        const href = esc(m.attrs?.href ?? "#");
-        out = `<a href="${href}">${out}</a>`;
+        const raw = String(m.attrs?.href ?? "");
+        // Allow only http(s)/mailto/relative; neutralize javascript:, data:, etc.
+        const safe = /^(https?:|mailto:|\/|#|\.)/i.test(raw.trim()) ? raw : "#";
+        out = `<a href="${esc(safe)}">${out}</a>`;
         break;
       }
       default: break; // comment, diffNew, mention styling, etc.

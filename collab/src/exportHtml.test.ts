@@ -51,6 +51,21 @@ describe("tiptapToHtml", () => {
     expect(html).toContain("Lampiran.pdf");
   });
 
+  it("neutralizes dangerous link schemes but keeps safe ones", () => {
+    const doc = { type: "doc", content: [
+      { type: "paragraph", content: [
+        { type: "text", text: "bad", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] },
+        { type: "text", text: "ok", marks: [{ type: "link", attrs: { href: "https://example.com" } }] },
+        { type: "text", text: "rel", marks: [{ type: "link", attrs: { href: "/docs/1" } }] },
+      ] },
+    ] };
+    const html = tiptapToHtml(doc);
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain('href="#"');
+    expect(html).toContain('href="https://example.com"');
+    expect(html).toContain('href="/docs/1"');
+  });
+
   it("renders tables and task lists", () => {
     const doc = { type: "doc", content: [
       { type: "table", content: [
