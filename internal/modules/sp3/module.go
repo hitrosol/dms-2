@@ -144,6 +144,13 @@ func (m *Module) Boot(ctx context.Context, deps modulekit.Deps) error {
 	importRepo := sp3import.NewRepository(deps.DB)
 	searchSync := document.NewSearchSync(deps.DB)
 	m.docSvc.SetSearchSync(searchSync) // body_text sync at snapshot time
+
+	// PDF export: reuse the same sidecar codec; image dir mirrors image.Handler.
+	imgDir := os.Getenv("SP3_UPLOAD_DIR")
+	if imgDir == "" {
+		imgDir = "./data/sp3-uploads"
+	}
+	m.docSvc.SetPDFRenderer(docCodec, imgDir)
 	audAdapter := importAuditAdapter{audit: m.auditSvc}
 
 	m.importSvc = sp3import.NewService(

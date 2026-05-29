@@ -45,6 +45,9 @@ func (h *Handler) MountDocumentRoutes(r chi.Router) {
 	r.Get("/published", h.getPublished)
 	r.Get("/published/history", h.listPublished)
 	r.Get("/published/{sid}", h.getPublishedByID)
+
+	r.Get("/export.pdf", h.exportPDF)
+	r.Get("/snapshot/{sid}/export.pdf", h.exportSnapshotPDF)
 }
 
 func writeOK(w http.ResponseWriter, status int, data any) {
@@ -309,6 +312,34 @@ func (h *Handler) getPublishedByID(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.GetPublishedByID(r.Context(), sid, uid)
 	if err != nil { mapErr(w, r, err); return }
 	writeOK(w, http.StatusOK, out)
+}
+
+func writePDF(w http.ResponseWriter, filename string, data []byte) {
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (h *Handler) exportPDF(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.ExportPDF(r.Context(), id, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writePDF(w, out.Filename, out.Data)
+}
+
+func (h *Handler) exportSnapshotPDF(w http.ResponseWriter, r *http.Request) {
+	sid, err := idParam(r, "sid")
+	if err != nil { apierror.Write(w, r, apierror.BadRequest("invalid snapshot id")); return }
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok { apierror.Write(w, r, apierror.Unauthenticated()); return }
+	out, err := h.svc.ExportSnapshotPDF(r.Context(), sid, uid)
+	if err != nil { mapErr(w, r, err); return }
+	writePDF(w, out.Filename, out.Data)
 }
 
 type transitionInput struct {
