@@ -318,3 +318,18 @@ Default via `SP3_OCR_PROVIDER` (fallback `mistral`). Per-provider API key:
 **Search (F17 by-product):** Postgres FTS across native + imported docs via `tsvector` GENERATED columns. Search bar di workspace Home → `/sp3/workspaces/:id/search?q=`. Returns ranked results with `ts_headline` snippets.
 
 Phase 2 (F18) akan menambahkan embeddings + RAG + AI chat di atas data ini.
+
+## Export ke PDF
+
+Export dokumen apa pun ke file PDF asli (bisa di-download), lengkap dengan watermark status workflow (`DRAFT` / `IN REVIEW` / `PENDING APPROVAL` / `APPROVED` / `ARCHIVED`).
+
+- **Endpoints:**
+  - `GET /api/v1/sp3/document/{id}/export.pdf` — export dokumen live (watermark = status dokumen saat ini). User `biasa` diblok (harus pakai versi published).
+  - `GET /api/v1/sp3/document/{id}/snapshot/{sid}/export.pdf` — export versi/snapshot tertentu (watermark = status snapshot itu).
+- **Mekanisme:** rendering dilakukan di sidecar collab via puppeteer (headless Chromium). Go me-materialize konten (live via Yjs codec, snapshot via `content_json` tersimpan), meng-inline gambar jadi data URI, lalu POST ke sidecar `POST /internal/render-pdf`. Hasil di-stream sebagai `application/pdf`.
+- **Page furniture:** header = judul + nomor dokumen (F11, `—` kalau belum dialokasikan); footer = tanggal export + nama exporter + "Halaman X dari Y".
+- **Fidelity node kompleks:** gambar di-inline; Drawio pakai cached SVG preview; Mermaid di-render di puppeteer dari source; Excalidraw pakai preview kalau ada, selain itu tampil placeholder; PDF embed jadi placeholder berlabel (tidak digabung ke PDF).
+- **Audit (F14):** tiap export menulis `sp3_audit_log` dengan action `doc.export_pdf`.
+- **UI:** tombol Export PDF di header dokumen + item "Export PDF" di tiap versi pada menu Riwayat versi.
+
+Dependency baru: image sidecar kini menyertakan Chromium + `puppeteer-core` + `mermaid`.
