@@ -37,12 +37,11 @@ test.describe('SP3 workflow state machine', () => {
   // Click a transition trigger button, confirm the dialog, then wait for the
   // header badge to flip in-place. Dialog confirm button shares the trigger
   // label (TransitionDialog re-uses transition.label).
-  async function performTransition(
+  async function confirmAndAwait(
     page: Page,
     triggerName: RegExp,
     expectedStatusLabel: 'Draft' | 'Review' | 'Persetujuan' | 'Disetujui' | 'Diarsipkan',
   ) {
-    await page.getByRole('button', { name: triggerName }).first().click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await dialog.getByRole('button', { name: triggerName }).click();
@@ -52,6 +51,32 @@ test.describe('SP3 workflow state machine', () => {
     });
   }
 
+  // Primary forward transitions (Kirim ke Review / Setujui Review / Setujui Final)
+  // render as a header button.
+  async function performTransition(
+    page: Page,
+    triggerName: RegExp,
+    expectedStatusLabel: 'Draft' | 'Review' | 'Persetujuan' | 'Disetujui' | 'Diarsipkan',
+  ) {
+    await page.getByRole('button', { name: triggerName }).first().click();
+    await confirmAndAwait(page, triggerName, expectedStatusLabel);
+  }
+
+  // Secondary transitions (Revisi / Arsipkan / Kembalikan ke …) live in the
+  // page-level "Aksi lain" kebab menu, not as header buttons.
+  async function performKebabTransition(
+    page: Page,
+    triggerName: RegExp,
+    expectedStatusLabel: 'Draft' | 'Review' | 'Persetujuan' | 'Disetujui' | 'Diarsipkan',
+  ) {
+    await page.getByRole('button', { name: 'Aksi lain' }).click();
+    await page.getByRole('menuitem', { name: triggerName }).click();
+    await confirmAndAwait(page, triggerName, expectedStatusLabel);
+    // The kebab keeps itself open across the dialog (onSelect preventDefault),
+    // so dismiss it before the next interaction can reach the header buttons.
+    await page.keyboard.press('Escape');
+  }
+
   test('full cycle: approved → revisi → review → persetujuan → disetujui', async ({ browser }) => {
     // ----- Drafter / Admin opens the approved seed doc -----
     const { ctx: ctxAdmin, page: pageAdmin } = await openDocAs(browser, E2E_ADMIN);
@@ -59,8 +84,8 @@ test.describe('SP3 workflow state machine', () => {
     // Lock banner asserts approved state from the workflow component itself.
     await expect(pageAdmin.getByText(/Versi terbaru ini sudah dipublish/)).toBeVisible();
 
-    // approved → draft (Revisi Siklus Baru).
-    await performTransition(pageAdmin, /^Revisi/, 'Draft');
+    // approved → draft (Revisi Siklus Baru) — a secondary edge, in the kebab.
+    await performKebabTransition(pageAdmin, /^Revisi/, 'Draft');
     // draft → in_review (Kirim ke Review). This is the primary button.
     await performTransition(pageAdmin, /Kirim ke Review/, 'Review');
     await ctxAdmin.close();

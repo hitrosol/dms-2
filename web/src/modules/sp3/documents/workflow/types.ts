@@ -1,6 +1,7 @@
 export type DocumentStatus = 'draft' | 'in_review' | 'pending_approval' | 'approved' | 'archived';
 
 export interface WorkflowTransition {
+  from: DocumentStatus;
   to: DocumentStatus;
   label: string;
 }

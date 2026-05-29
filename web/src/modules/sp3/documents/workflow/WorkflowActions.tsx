@@ -10,8 +10,21 @@ interface Props {
   currentStatus: DocumentStatus;
 }
 
+// The primary header button is the single *forward* progression edge for the
+// current state. Classifying by target state alone is wrong: `in_review` is a
+// forward target from `draft` but ALSO the backward target of the
+// `pending_approval → in_review` ("Kembalikan ke Review") return edge — which
+// would otherwise hijack the primary slot and hide "Setujui Final". Match the
+// exact forward (from → to) edge instead. Return/revise/archive edges fall
+// through to the secondary kebab.
+const FORWARD_EDGES = new Set([
+  'draft|in_review',
+  'in_review|pending_approval',
+  'pending_approval|approved',
+]);
+
 function isPrimary(t: WorkflowTransition) {
-  return t.to === 'in_review' || t.to === 'pending_approval' || t.to === 'approved';
+  return FORWARD_EDGES.has(`${t.from}|${t.to}`);
 }
 
 /**
