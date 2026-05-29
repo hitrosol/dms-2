@@ -79,7 +79,10 @@ export function WorkflowSecondaryMenuItems({ docID, currentStatus }: SecondaryPr
   const [openFor, setOpenFor] = useState<WorkflowTransition | null>(null);
 
   if (!data) return null;
-  const secondary = data.available.filter((t) => !isPrimary(t));
+  // Exclude the approved→archived ("Arsipkan") transition: the page-level kebab
+  // already exposes an icon'd destructive "Arsipkan" (soft-delete), and showing
+  // both produced a confusing duplicate label.
+  const secondary = data.available.filter((t) => !isPrimary(t) && t.to !== 'archived');
   if (secondary.length === 0) return null;
 
   return (
