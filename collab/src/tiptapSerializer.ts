@@ -17,14 +17,42 @@ export function tiptapJSONFromYjsXml(doc: Y.Doc): unknown {
   return jsonFromXmlFragment(frag);
 }
 
+// marksFromAttributes converts a Yjs delta op's inline-format attributes
+// (e.g. { bold: true, link: { href } }) into TipTap marks. This is how inline
+// formatting must be recovered — NOT via XmlText.getAttributes() (node-level)
+// nor XmlText.toString() (which renders formatting as literal <tag> text).
+function marksFromAttributes(attrs: unknown): unknown[] {
+  if (!attrs || typeof attrs !== "object") return [];
+  const marks: unknown[] = [];
+  for (const [k, v] of Object.entries(attrs as Record<string, unknown>)) {
+    if (v === true) marks.push({ type: k });
+    else if (v && typeof v === "object") marks.push({ type: k, attrs: v });
+    // falsy/null formatting (a cleared mark) → skip
+  }
+  return marks;
+}
+
+// textNodesFromXmlText turns a Y.XmlText into one TipTap text node per delta
+// run, preserving inline marks. Empty inserts are skipped (TipTap rejects
+// empty text nodes).
+function textNodesFromXmlText(xt: Y.XmlText): unknown[] {
+  const out: unknown[] = [];
+  for (const op of xt.toDelta() as { insert?: unknown; attributes?: unknown }[]) {
+    if (typeof op.insert !== "string" || op.insert.length === 0) continue;
+    const node: Record<string, unknown> = { type: "text", text: op.insert };
+    const marks = marksFromAttributes(op.attributes);
+    if (marks.length) node.marks = marks;
+    out.push(node);
+  }
+  return out;
+}
+
 function jsonFromXmlFragment(frag: Y.XmlFragment): unknown {
   const children: unknown[] = [];
   frag.forEach((child) => {
     if (child instanceof Y.XmlElement) children.push(jsonFromXmlElement(child));
     else if (child instanceof Y.XmlText) {
-      const text = child.toString();
-      // ProseMirror/TipTap schema: text nodes must have non-empty text.
-      if (text.length > 0) children.push({ type: "text", text });
+      for (const n of textNodesFromXmlText(child)) children.push(n);
     }
   });
   return { type: "doc", content: children };
@@ -85,17 +113,7 @@ function jsonFromXmlElement(el: Y.XmlElement): unknown {
   el.forEach((child) => {
     if (child instanceof Y.XmlElement) content.push(jsonFromXmlElement(child));
     else if (child instanceof Y.XmlText) {
-      const text = child.toString();
-      if (text.length === 0) return; // skip — TipTap rejects empty text nodes
-      const marks: unknown[] = [];
-      for (const [k, v] of Object.entries(child.getAttributes())) {
-        if (v === true || (typeof v === "object" && v !== null)) {
-          marks.push({ type: k, attrs: typeof v === "object" ? v : undefined });
-        }
-      }
-      const node: Record<string, unknown> = { type: "text", text };
-      if (marks.length) node.marks = marks;
-      content.push(node);
+      for (const n of textNodesFromXmlText(child)) content.push(n);
     }
   });
   const out: Record<string, unknown> = { type: el.nodeName };
