@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@hocuspocus/server": "^2.13.0",
+    "mermaid": "^11.4.0",
     "pg": "^8.11.5",
+    "puppeteer-core": "^23.0.0",
     "yjs": "^13.6.15",
     "y-protocols": "^1.0.6",
     "y-prosemirror": "^1.2.5"
