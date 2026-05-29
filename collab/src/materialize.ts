@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { env } from "./env.js";
 import { tiptapJSONFromYjsXml, seedYjsXmlFromTipTapJSON } from "./tiptapSerializer.js";
 import { tiptapJSONWithDiff, type AuthorMap } from "./diff.js";
+import { renderPdf, type PdfMeta } from "./renderPdf.js";
 
 // Listens on an internal-only HTTP port (separate from Hocuspocus WS port).
 // Called by Go's HTTPYjsCodec to convert Yjs state → TipTap JSON.
@@ -16,6 +17,7 @@ export function startMaterializeServer(port: number) {
       if (req.url === "/internal/materialize") return handleMaterialize(req, res);
       if (req.url === "/internal/diff") return handleDiff(req, res);
       if (req.url === "/internal/seed") return handleSeed(req, res);
+      if (req.url === "/internal/render-pdf") return handleRenderPdf(req, res);
       res.statusCode = 404; res.end();
     } catch (err: any) {
       console.error("materialize server error", err);
@@ -95,6 +97,25 @@ async function handleSeed(req: http.IncomingMessage, res: http.ServerResponse) {
   const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify({ update }));
+}
+
+// /internal/render-pdf body shape:
+//   { content_json: <TipTap doc JSON>, meta: PdfMeta }
+// Returns: application/pdf bytes.
+async function handleRenderPdf(req: http.IncomingMessage, res: http.ServerResponse) {
+  const body = await readBody(req);
+  const parsed = JSON.parse(body);
+  const meta: PdfMeta = {
+    title: String(parsed?.meta?.title ?? ""),
+    documentNumber: String(parsed?.meta?.document_number ?? ""),
+    status: String(parsed?.meta?.status ?? ""),
+    exporterName: String(parsed?.meta?.exporter_name ?? ""),
+    exportDate: String(parsed?.meta?.export_date ?? ""),
+  };
+  const pdf = await renderPdf(parsed?.content_json ?? {}, meta);
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Length", String(pdf.length));
+  res.end(pdf);
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {
