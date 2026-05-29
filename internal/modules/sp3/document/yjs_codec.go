@@ -146,6 +146,53 @@ func (c *HTTPYjsCodec) Seed(ctx context.Context, contentJSON json.RawMessage) ([
 	return out.Update, nil
 }
 
+// PDFMeta is the page-furniture metadata passed to the sidecar's
+// /internal/render-pdf endpoint. JSON tags use snake_case to match the
+// sidecar handler.
+type PDFMeta struct {
+	Title          string `json:"title"`
+	DocumentNumber string `json:"document_number"`
+	Status         string `json:"status"`
+	ExporterName   string `json:"exporter_name"`
+	ExportDate     string `json:"export_date"`
+}
+
+type renderPDFRequest struct {
+	ContentJSON json.RawMessage `json:"content_json"`
+	Meta        PDFMeta         `json:"meta"`
+}
+
+// RenderPDF sends already-materialized TipTap JSON plus page metadata to the
+// sidecar and returns the raw PDF bytes. PDF rendering (puppeteer) can take
+// several seconds, so this uses a longer timeout than the shared codec client.
+func (c *HTTPYjsCodec) RenderPDF(ctx context.Context, contentJSON json.RawMessage, meta PDFMeta) ([]byte, error) {
+	payload, err := json.Marshal(renderPDFRequest{ContentJSON: contentJSON, Meta: meta})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/render-pdf", bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Internal-Token", c.Token)
+
+	client := c.Client
+	if client == nil || client.Timeout < 45*time.Second {
+		client = &http.Client{Timeout: 45 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("collab render-pdf: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("collab render-pdf status %d: %s", resp.StatusCode, body)
+	}
+	return io.ReadAll(resp.Body)
+}
+
 // Materialize sends the per-chunk Yjs state to Hocuspocus, which applies
 // each chunk sequentially into a fresh Y.Doc and returns both the merged
 // single update binary and the TipTap JSON representation.
