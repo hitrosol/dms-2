@@ -1,13 +1,16 @@
 // web/src/modules/sp3/workspaces/WorkspaceDocTree.tsx
 import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { FileText, Plus } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { FileText, Plus, Star } from 'lucide-react';
+import { toast } from 'sonner';
 import { fetchDocumentsInWorkspace } from '@/api/sp3-document';
+import { favoriteDocument, unfavoriteDocument } from '@/api/sp3-favorite';
 import { useAuth } from '@/app/auth/AuthContext';
 import { useResolvedRoles, canWrite } from '@/modules/sp3/documents/hooks/useResolvedRoles';
 import { CreateDocumentDialog } from '@/modules/sp3/documents/CreateDocumentDialog';
 import { WorkflowStatusBadge } from '@/modules/sp3/documents/workflow/WorkflowStatusBadge';
 import type { DocumentStatus } from '@/modules/sp3/documents/workflow/types';
+import type { Document } from '@/modules/sp3/documents/types';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -26,9 +29,28 @@ export function WorkspaceDocTree({ workspaceId }: Props) {
   const rolesQuery = useResolvedRoles(workspaceId, user?.id);
   const canCreate = canWrite(rolesQuery.data?.roles);
 
+  const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ['sp3-documents', workspaceId],
     queryFn: () => fetchDocumentsInWorkspace(workspaceId),
+  });
+
+  const favoriteMut = useMutation({
+    mutationFn: (d: Document) =>
+      d.is_favorite ? unfavoriteDocument(d.id) : favoriteDocument(d.id),
+    onMutate: async (d: Document) => {
+      await qc.cancelQueries({ queryKey: ['sp3-documents', workspaceId] });
+      const prev = qc.getQueryData<Document[]>(['sp3-documents', workspaceId]);
+      qc.setQueryData<Document[]>(['sp3-documents', workspaceId], (old) =>
+        (old ?? []).map((x) => (x.id === d.id ? { ...x, is_favorite: !x.is_favorite } : x)),
+      );
+      return { prev };
+    },
+    onError: (_e, _d, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['sp3-documents', workspaceId], ctx.prev);
+      toast.error('Gagal mengubah favorit');
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['sp3-documents', workspaceId] }),
   });
 
   if (isLoading) {
@@ -75,6 +97,26 @@ export function WorkspaceDocTree({ workspaceId }: Props) {
               {d.title}
             </span>
             <WorkflowStatusBadge status={d.status as DocumentStatus} size="sm" />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                favoriteMut.mutate(d);
+              }}
+              className="shrink-0 p-0.5 rounded hover:bg-muted"
+              aria-label={d.is_favorite ? 'Hapus dari favorit' : 'Tambah ke favorit'}
+              title={d.is_favorite ? 'Hapus dari favorit' : 'Tambah ke favorit'}
+            >
+              <Star
+                className={cn(
+                  'w-3.5 h-3.5',
+                  d.is_favorite
+                    ? 'fill-warning text-warning'
+                    : 'text-muted-foreground/40 hover:text-muted-foreground',
+                )}
+              />
+            </button>
           </Link>
         ))
       )}

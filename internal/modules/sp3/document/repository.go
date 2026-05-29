@@ -229,14 +229,19 @@ func (r *Repository) GetEditorCount(ctx context.Context, docID int64) (int, erro
 
 // ListForWorkspace returns non-archived documents for the workspace,
 // ordered by updated_at DESC.
-func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([]*Document, error) {
+// ListForWorkspace returns non-archived documents in a workspace, with the
+// is_favorite flag resolved for userID (pass 0 to always get false).
+func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID, userID int64) ([]*Document, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, workspace_id, title, type::text, document_number, status::text,
-		       yjs_state_cache, yjs_cache_update_id, active_editor_count,
-		       created_at, created_by, updated_at, updated_by
-		  FROM sp3_document
-		 WHERE workspace_id = $1 AND status != 'archived'
-		 ORDER BY updated_at DESC`, workspaceID)
+		SELECT d.id, d.workspace_id, d.title, d.type::text, d.document_number, d.status::text,
+		       d.yjs_state_cache, d.yjs_cache_update_id, d.active_editor_count,
+		       (fav.user_id IS NOT NULL) AS is_favorite,
+		       d.created_at, d.created_by, d.updated_at, d.updated_by
+		  FROM sp3_document d
+		  LEFT JOIN sp3_document_favorite fav
+		    ON fav.document_id = d.id AND fav.user_id = $2
+		 WHERE d.workspace_id = $1 AND d.status != 'archived'
+		 ORDER BY d.updated_at DESC`, workspaceID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list documents: %w", err)
 	}
@@ -246,13 +251,29 @@ func (r *Repository) ListForWorkspace(ctx context.Context, workspaceID int64) ([
 		var doc Document
 		if err := rows.Scan(&doc.ID, &doc.WorkspaceID, &doc.Title, &doc.Type,
 			&doc.DocumentNumber, &doc.Status, &doc.YjsStateCache, &doc.YjsCacheUpdateID,
-			&doc.ActiveEditorCount,
+			&doc.ActiveEditorCount, &doc.IsFavorite,
 			&doc.CreatedAt, &doc.CreatedBy, &doc.UpdatedAt, &doc.UpdatedBy); err != nil {
 			return nil, err
 		}
 		out = append(out, &doc)
 	}
 	return out, rows.Err()
+}
+
+// AddFavorite idempotently marks a document as favorite for the user.
+func (r *Repository) AddFavorite(ctx context.Context, documentID, userID int64) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO sp3_document_favorite (document_id, user_id)
+		VALUES ($1, $2) ON CONFLICT DO NOTHING`, documentID, userID)
+	return err
+}
+
+// RemoveFavorite idempotently removes a document favorite (no-op if absent).
+func (r *Repository) RemoveFavorite(ctx context.Context, documentID, userID int64) error {
+	_, err := r.db.Exec(ctx,
+		"DELETE FROM sp3_document_favorite WHERE document_id=$1 AND user_id=$2",
+		documentID, userID)
+	return err
 }
 
 // UpdateTitle patches only the title. Does NOT create a snapshot row.

@@ -48,6 +48,45 @@ func (h *Handler) MountDocumentRoutes(r chi.Router) {
 
 	r.Get("/export.pdf", h.exportPDF)
 	r.Get("/snapshot/{sid}/export.pdf", h.exportSnapshotPDF)
+
+	r.Post("/favorite", h.favorite)
+	r.Delete("/favorite", h.unfavorite)
+}
+
+func (h *Handler) favorite(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	if err := h.svc.FavoriteDoc(r.Context(), id, uid); err != nil {
+		mapErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) unfavorite(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r, "id")
+	if err != nil {
+		apierror.Write(w, r, apierror.BadRequest("invalid id"))
+		return
+	}
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, apierror.Unauthenticated())
+		return
+	}
+	if err := h.svc.UnfavoriteDoc(r.Context(), id, uid); err != nil {
+		mapErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func writeOK(w http.ResponseWriter, status int, data any) {

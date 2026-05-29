@@ -263,7 +263,7 @@ func (s *Service) ListForWorkspace(ctx context.Context, workspaceID, userID int6
 		// Member with non-read roles only (e.g., pure 'user').
 		return []*Document{}, nil
 	}
-	return s.repo.ListForWorkspace(ctx, workspaceID)
+	return s.repo.ListForWorkspace(ctx, workspaceID, userID)
 }
 
 func (s *Service) Update(ctx context.Context, docID, userID int64, in UpdateInput) (*Document, error) {
@@ -976,7 +976,31 @@ func (s *Service) ListForWorkspaceByViewer(ctx context.Context, workspaceID, cal
 	if kind == "biasa" {
 		return s.repo.ListForWorkspaceForBiasa(ctx, workspaceID)
 	}
-	return s.repo.ListForWorkspace(ctx, workspaceID)
+	return s.repo.ListForWorkspace(ctx, workspaceID, callerUserID)
+}
+
+// FavoriteDoc / UnfavoriteDoc toggle a per-user document favorite. Requires
+// read access to the document's workspace.
+func (s *Service) FavoriteDoc(ctx context.Context, docID, userID int64) error {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return err
+	}
+	return s.repo.AddFavorite(ctx, docID, userID)
+}
+
+func (s *Service) UnfavoriteDoc(ctx context.Context, docID, userID int64) error {
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return err
+	}
+	return s.repo.RemoveFavorite(ctx, docID, userID)
 }
 
 func (s *Service) GetPublishedByID(ctx context.Context, snapshotID, userID int64) (*Snapshot, error) {

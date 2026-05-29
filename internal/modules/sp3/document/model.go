@@ -17,6 +17,7 @@ type Document struct {
 	YjsStateCache     []byte    `json:"-"`                          // never sent in REST list response
 	YjsCacheUpdateID  *int64    `json:"-"`
 	ActiveEditorCount int       `json:"active_editor_count"`
+	IsFavorite        bool      `json:"is_favorite"` // per-current-user; only populated by workspace doc list
 	CreatedAt         time.Time `json:"created_at"`
 	CreatedBy         *int64    `json:"created_by,omitempty"`
 	UpdatedAt         time.Time `json:"updated_at"`

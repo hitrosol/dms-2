@@ -8,6 +8,7 @@ export interface Document {
   type: DocumentType;
   document_number?: string | null;
   status: DocumentStatus;
+  is_favorite?: boolean;     // per-current-user; populated by the workspace doc list
   working_content: unknown;  // TipTap JSON
   created_at: string;
   created_by?: number | null;
