@@ -684,6 +684,17 @@ func (r *Repository) CreateSnapshotInTx(ctx context.Context, tx pgx.Tx, in Snaps
 	return &s, nil
 }
 
+// GetUsername returns the core_user.username for a user id, or "" if not found.
+// Used to stamp the exporter name into PDF footers.
+func (r *Repository) GetUsername(ctx context.Context, userID int64) string {
+	var username string
+	err := r.db.QueryRow(ctx, `SELECT username FROM core_user WHERE id = $1`, userID).Scan(&username)
+	if err != nil {
+		return ""
+	}
+	return username
+}
+
 func (r *Repository) GetLatestPublishedSnapshot(ctx context.Context, docID int64) (*Snapshot, error) {
 	var s Snapshot
 	err := r.db.QueryRow(ctx, `
