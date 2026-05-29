@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -110,6 +111,12 @@ type AuditEntry struct {
 	ErrorMessage string
 }
 
+// PDFRenderer turns materialized TipTap JSON + page metadata into PDF bytes.
+// Implemented by HTTPYjsCodec.RenderPDF; nil disables export (returns error).
+type PDFRenderer interface {
+	RenderPDF(ctx context.Context, contentJSON json.RawMessage, meta PDFMeta) ([]byte, error)
+}
+
 // docLikeAdapter wraps *Document to satisfy workflow_notify.DocLike. Defined
 // here (not in workflow_notify) to keep the dependency direction
 // document → workflow_notify (which is also the direction the spec wants).
@@ -129,6 +136,8 @@ type Service struct {
 	repo       *Repository
 	roles      RoleResolver
 	codec      Materializer
+	pdf        PDFRenderer // may be nil — export returns ErrInvalidInput when nil
+	imageDir   string      // dir backing /api/v1/sp3/image, for asset inlining
 	notifier   WorkflowNotifier // may be nil — no-op when nil
 	auditLog   AuditLogger      // may be nil — no-op when nil (tests)
 	searchSync *SearchSync      // may be nil — no-op when nil (tests)
@@ -150,6 +159,14 @@ func NewService(repo *Repository, roles RoleResolver, codec Materializer, notifi
 // service simply skips body-text upserts. Kept out of NewService so the
 // existing call sites and tests don't churn.
 func (s *Service) SetSearchSync(ss *SearchSync) { s.searchSync = ss }
+
+// SetPDFRenderer wires the PDF render backend and the image-asset directory
+// used to inline images into the exported PDF. Kept out of NewService so
+// existing call sites and tests don't churn.
+func (s *Service) SetPDFRenderer(p PDFRenderer, imageDir string) {
+	s.pdf = p
+	s.imageDir = imageDir
+}
 
 // hasAny returns true if any role in `held` is in the allowed set.
 func hasAny(held []string, allowed map[string]bool) bool {
@@ -544,6 +561,169 @@ func (s *Service) GetSnapshot(ctx context.Context, snapshotID, userID int64) (*S
 		return nil, err
 	}
 	return sn, nil
+}
+
+// PDFExport is the result of an export: the PDF bytes plus a suggested
+// download filename.
+type PDFExport struct {
+	Data     []byte
+	Filename string
+}
+
+// statusLabelForFile maps a workflow status to a short filename token.
+func statusLabelForFile(status string) string {
+	switch status {
+	case "draft":
+		return "draft"
+	case "in_review":
+		return "review"
+	case "pending_approval":
+		return "pending"
+	case "approved":
+		return "approved"
+	case "archived":
+		return "archived"
+	default:
+		if status == "" {
+			return "dokumen"
+		}
+		return status
+	}
+}
+
+// slugify produces a filesystem-safe lowercase slug from a title.
+func slugify(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevDash = false
+		} else if !prevDash {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return "dokumen"
+	}
+	if len(out) > 60 {
+		out = strings.Trim(out[:60], "-")
+	}
+	return out
+}
+
+// ExportPDF materializes the live document and renders it to PDF. Watermark
+// uses the document's current workflow status. Biasa viewers are blocked
+// (they must export the published version instead).
+func (s *Service) ExportPDF(ctx context.Context, docID, userID int64) (*PDFExport, error) {
+	if s.pdf == nil {
+		return nil, fmt.Errorf("%w: pdf export not configured", ErrInvalidInput)
+	}
+	doc, err := s.repo.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	rr, err := s.roles.ResolveUserRoles(ctx, doc.WorkspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if effectiveViewerKind(rr.Roles) == "biasa" {
+		return nil, ErrForbidden
+	}
+
+	chunks, _, err := s.repo.LoadStateWithReplay(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	var content json.RawMessage = json.RawMessage(`{"type":"doc","content":[]}`)
+	if len(chunks) > 0 {
+		mat, err := s.codec.Materialize(ctx, docID, chunks)
+		if err != nil {
+			return nil, fmt.Errorf("materialize: %w", err)
+		}
+		content = mat.ContentJSON
+	}
+	content = InlineImageAssets(content, s.imageDir)
+
+	meta := s.metaFor(ctx, doc, doc.Status, userID)
+	data, err := s.pdf.RenderPDF(ctx, content, meta)
+	if err != nil {
+		s.emitAudit(ctx, AuditEntry{
+			WorkspaceID: &doc.WorkspaceID, DocumentID: &doc.ID,
+			Action: "doc.export_pdf", TargetKind: "document", TargetID: &doc.ID,
+			ErrorMessage: err.Error(),
+		})
+		return nil, fmt.Errorf("render pdf: %w", err)
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID, DocumentID: &doc.ID,
+		Action: "doc.export_pdf", TargetKind: "document", TargetID: &doc.ID,
+		Metadata: map[string]any{"status": doc.Status},
+	})
+	return &PDFExport{
+		Data:     data,
+		Filename: slugify(doc.Title) + "_" + statusLabelForFile(doc.Status) + "_" + time.Now().Format("20060102") + ".pdf",
+	}, nil
+}
+
+// ExportSnapshotPDF renders a stored snapshot (any version) to PDF using its
+// already-materialized content_json. Watermark uses the snapshot's status.
+func (s *Service) ExportSnapshotPDF(ctx context.Context, snapshotID, userID int64) (*PDFExport, error) {
+	if s.pdf == nil {
+		return nil, fmt.Errorf("%w: pdf export not configured", ErrInvalidInput)
+	}
+	sn, err := s.repo.GetSnapshot(ctx, snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := s.repo.Get(ctx, sn.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireRoles(ctx, doc.WorkspaceID, userID, readRoles); err != nil {
+		return nil, err
+	}
+	content := InlineImageAssets(sn.ContentJSON, s.imageDir)
+	meta := s.metaFor(ctx, doc, sn.WorkflowStatus, userID)
+	data, err := s.pdf.RenderPDF(ctx, content, meta)
+	if err != nil {
+		s.emitAudit(ctx, AuditEntry{
+			WorkspaceID: &doc.WorkspaceID, DocumentID: &doc.ID,
+			Action: "doc.export_pdf", TargetKind: "snapshot", TargetID: &sn.ID,
+			ErrorMessage: err.Error(),
+		})
+		return nil, fmt.Errorf("render pdf: %w", err)
+	}
+	s.emitAudit(ctx, AuditEntry{
+		WorkspaceID: &doc.WorkspaceID, DocumentID: &doc.ID,
+		Action: "doc.export_pdf", TargetKind: "snapshot", TargetID: &sn.ID,
+		Metadata: map[string]any{"status": sn.WorkflowStatus, "snapshot_id": sn.ID},
+	})
+	return &PDFExport{
+		Data:     data,
+		Filename: slugify(doc.Title) + "_" + statusLabelForFile(sn.WorkflowStatus) + "_v" + strconv.FormatInt(sn.ID, 10) + ".pdf",
+	}, nil
+}
+
+// metaFor assembles PDF page metadata, resolving the exporter's username.
+func (s *Service) metaFor(ctx context.Context, doc *Document, status string, exporterID int64) PDFMeta {
+	docNum := ""
+	if doc.DocumentNumber != nil {
+		docNum = *doc.DocumentNumber
+	}
+	return PDFMeta{
+		Title:          doc.Title,
+		DocumentNumber: docNum,
+		Status:         status,
+		ExporterName:   s.repo.GetUsername(ctx, exporterID),
+		ExportDate:     time.Now().Format("2006-01-02 15:04"),
+	}
 }
 
 // GetPreviousApprovedSnapshot returns the closest approved snapshot taken
