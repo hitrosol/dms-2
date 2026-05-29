@@ -115,3 +115,40 @@ export async function postTransition(
     body: JSON.stringify({ to, note }),
   });
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// PDF export — download via fetch→blob so the session cookie is sent and
+// HTTP errors can be caught for a toast.
+// ─────────────────────────────────────────────────────────────────────────
+
+async function downloadPdf(url: string, fallbackName: string): Promise<void> {
+  const res = await fetch(url, { credentials: 'same-origin' });
+  if (!res.ok) {
+    throw new Error(`Gagal membuat PDF (${res.status})`);
+  }
+  const blob = await res.blob();
+  // Prefer the server-provided filename from Content-Disposition.
+  let name = fallbackName;
+  const cd = res.headers.get('Content-Disposition');
+  const m = cd && /filename="([^"]+)"/.exec(cd);
+  if (m) name = m[1];
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objUrl;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objUrl);
+}
+
+export function exportDocumentPdf(docId: number): Promise<void> {
+  return downloadPdf(`/api/v1/sp3/document/${docId}/export.pdf`, `dokumen-${docId}.pdf`);
+}
+
+export function exportSnapshotPdf(docId: number, snapshotId: number): Promise<void> {
+  return downloadPdf(
+    `/api/v1/sp3/document/${docId}/snapshot/${snapshotId}/export.pdf`,
+    `dokumen-${docId}-v${snapshotId}.pdf`,
+  );
+}

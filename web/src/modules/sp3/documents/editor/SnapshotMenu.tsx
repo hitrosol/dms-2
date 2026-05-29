@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '@/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/ui/sheet';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { listSnapshots, renameSnapshot, restoreSnapshot } from '@/api/sp3-document';
-import { History, MoreVertical } from 'lucide-react';
+import { listSnapshots, renameSnapshot, restoreSnapshot, exportSnapshotPdf } from '@/api/sp3-document';
+import { toast } from 'sonner';
+import { History, MoreVertical, FileDown } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
@@ -142,6 +143,14 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
     setEditingId(target.id);
     setEditValue(target.label ?? '');
   };
+
+  async function handleExportSnapshot(snapshotId: number) {
+    try {
+      await exportSnapshotPdf(docId, snapshotId);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal membuat PDF, coba lagi');
+    }
+  }
 
   const commitEdit = (snapshotId: number) => {
     const v = editValue.trim();
@@ -359,6 +368,9 @@ export function SnapshotMenu({ docId, canWrite }: Props) {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onClick={stop}>
+                          <DropdownMenuItem onSelect={() => handleExportSnapshot(s.id)}>
+                            <FileDown className="h-3.5 w-3.5 mr-2" /> Export PDF
+                          </DropdownMenuItem>
                           {canWrite && !labeled && (
                             <DropdownMenuItem onSelect={() => startEdit(s)}>
                               Name this version

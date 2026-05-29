@@ -28,6 +28,7 @@ import { AckButton, AckChip } from './ack/AckWidgets';
 import { PresencePeers } from './editor/PresencePeers';
 import { CollabStatusPill } from './editor/CollabStatusPill';
 import { SnapshotMenu } from './editor/SnapshotMenu';
+import { ExportPdfButton } from './ExportPdfButton';
 import { useResolvedRoles, canRead, canWrite, canDelete } from './hooks/useResolvedRoles';
 import type { CollabStatus } from './editor/useCollabDoc';
 import { WorkflowStatusBadge } from './workflow/WorkflowStatusBadge';
@@ -317,6 +318,7 @@ export function DocumentPageCollab() {
           >
             <History className="h-4 w-4" />
           </Button>
+          <ExportPdfButton docId={documentId} />
           <SnapshotMenu docId={documentId} canWrite={writable} />
           {(writable || canDelete(roles, docQuery.data?.created_by, user?.id)) && docQuery.data && (
             <DropdownMenu>
