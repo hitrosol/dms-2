@@ -18,6 +18,8 @@ export interface Workspace {
 export interface WorkspaceMember {
   workspace_id: number;
   user_id: number;
+  username: string;
+  full_name: string;
   added_at: string;
   added_by?: number;
 }
@@ -31,6 +33,8 @@ export interface RoleAssignment {
   role: WorkspaceRole;
   principal_type: PrincipalType;
   principal_id: number;
+  principal_name: string;
+  principal_username?: string;
   granted_at: string;
   granted_by?: number;
 }

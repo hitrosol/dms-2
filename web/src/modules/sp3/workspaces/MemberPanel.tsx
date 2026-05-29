@@ -7,7 +7,7 @@ import {
   fetchRoleAssignments, grantRole, revokeRole,
 } from '@/api/sp3-workspace';
 import { fetchTeams } from '@/api/sp3-team';
-import type { WorkspaceRole } from './types';
+import type { WorkspaceRole, WorkspaceMember } from './types';
 import { ApiError } from '@/api/types';
 import { Button } from '@/ui/button';
 import {
@@ -104,7 +104,7 @@ export function MemberPanel({ workspaceId }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-24">User ID</TableHead>
+                  <TableHead>Anggota</TableHead>
                   <TableHead>Ditambah</TableHead>
                   <TableHead className="w-20" />
                 </TableRow>
@@ -112,7 +112,12 @@ export function MemberPanel({ workspaceId }: Props) {
               <TableBody>
                 {(members.data ?? []).map((m) => (
                   <TableRow key={m.user_id}>
-                    <TableCell className="font-mono">#{m.user_id}</TableCell>
+                    <TableCell>
+                      <div className="font-medium">{m.full_name || m.username || `#${m.user_id}`}</div>
+                      {m.username && (
+                        <div className="text-xs text-muted-foreground font-mono">@{m.username}</div>
+                      )}
+                    </TableCell>
                     <TableCell className="text-muted-foreground text-sm">
                       {new Date(m.added_at).toLocaleString()}
                     </TableCell>
@@ -161,7 +166,7 @@ export function MemberPanel({ workspaceId }: Props) {
                 <TableRow>
                   <TableHead>Role</TableHead>
                   <TableHead>Tipe</TableHead>
-                  <TableHead>Principal ID</TableHead>
+                  <TableHead>Principal</TableHead>
                   <TableHead className="w-20" />
                 </TableRow>
               </TableHeader>
@@ -169,8 +174,13 @@ export function MemberPanel({ workspaceId }: Props) {
                 {(roles.data ?? []).map((ra) => (
                   <TableRow key={ra.id}>
                     <TableCell><RoleBadge role={ra.role} /></TableCell>
-                    <TableCell className="text-sm">{ra.principal_type}</TableCell>
-                    <TableCell className="font-mono text-sm">#{ra.principal_id}</TableCell>
+                    <TableCell className="text-sm">{ra.principal_type === 'team' ? 'Team' : 'User'}</TableCell>
+                    <TableCell className="text-sm">
+                      <span className="font-medium">{ra.principal_name || `#${ra.principal_id}`}</span>
+                      {ra.principal_type === 'user' && ra.principal_username && (
+                        <span className="text-xs text-muted-foreground font-mono"> @{ra.principal_username}</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button
                         variant="ghost" size="sm"
@@ -191,7 +201,10 @@ export function MemberPanel({ workspaceId }: Props) {
         open={pendingRemove !== null}
         onOpenChange={(o) => { if (!o) setPendingRemove(null); }}
         title="Hapus anggota?"
-        description={`User #${pendingRemove} akan kehilangan akses ke workspace ini.`}
+        description={`${
+          (members.data ?? []).find((m) => m.user_id === pendingRemove)?.full_name
+            ?? `User #${pendingRemove}`
+        } akan kehilangan akses ke workspace ini.`}
         destructive
         confirmLabel="Hapus"
         loading={removeMut.isPending}
@@ -214,7 +227,7 @@ export function MemberPanel({ workspaceId }: Props) {
 
 interface GrantFormProps {
   roles: WorkspaceRole[];
-  members: { user_id: number }[];
+  members: WorkspaceMember[];
   teams: { id: number; name: string }[];
   onGrant: (role: string, principalType: string, principalId: number) => void;
   pending: boolean;
@@ -226,7 +239,12 @@ function GrantRoleForm({ roles, members, teams, onGrant, pending }: GrantFormPro
   const [pId, setPId] = useState('');
 
   const principalOptions = pType === 'user'
-    ? members.map((m) => ({ value: String(m.user_id), label: `User #${m.user_id}` }))
+    ? members.map((m) => ({
+        value: String(m.user_id),
+        label: m.full_name || m.username
+          ? `${m.full_name || m.username}${m.username ? ` (@${m.username})` : ''}`
+          : `User #${m.user_id}`,
+      }))
     : teams.map((t) => ({ value: String(t.id), label: t.name }));
 
   return (

@@ -210,8 +210,13 @@ func (r *Repository) RemoveMember(ctx context.Context, workspaceID, userID int64
 
 func (r *Repository) ListMembers(ctx context.Context, workspaceID int64) ([]Member, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT workspace_id, user_id, added_at, added_by
-		  FROM sp3_workspace_member WHERE workspace_id = $1`, workspaceID)
+		SELECT m.workspace_id, m.user_id, m.added_at, m.added_by,
+		       COALESCE(u.username, ''), COALESCE(p.name, u.username, '')
+		  FROM sp3_workspace_member m
+		  LEFT JOIN core_user u ON u.id = m.user_id
+		  LEFT JOIN core_partner p ON p.id = u.partner_id
+		 WHERE m.workspace_id = $1
+		 ORDER BY COALESCE(p.name, u.username, '')`, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +224,8 @@ func (r *Repository) ListMembers(ctx context.Context, workspaceID int64) ([]Memb
 	out := []Member{}
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.WorkspaceID, &m.UserID, &m.AddedAt, &m.AddedBy); err != nil {
+		if err := rows.Scan(&m.WorkspaceID, &m.UserID, &m.AddedAt, &m.AddedBy,
+			&m.Username, &m.FullName); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -309,10 +315,20 @@ func (r *Repository) RevokeRole(ctx context.Context, id int64) error {
 
 func (r *Repository) ListRoleAssignments(ctx context.Context, workspaceID int64) ([]RoleAssignment, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, workspace_id, role::text, principal_type::text, principal_id,
-		       granted_at, granted_by
-		  FROM sp3_workspace_role_assignment WHERE workspace_id = $1
-		 ORDER BY role, principal_type, principal_id`, workspaceID)
+		SELECT ra.id, ra.workspace_id, ra.role::text, ra.principal_type::text, ra.principal_id,
+		       ra.granted_at, ra.granted_by,
+		       CASE ra.principal_type
+		         WHEN 'user' THEN COALESCE(p.name, u.username, '')
+		         WHEN 'team' THEN COALESCE(t.name, '')
+		         ELSE ''
+		       END AS principal_name,
+		       COALESCE(u.username, '') AS principal_username
+		  FROM sp3_workspace_role_assignment ra
+		  LEFT JOIN core_user u ON ra.principal_type = 'user' AND u.id = ra.principal_id
+		  LEFT JOIN core_partner p ON p.id = u.partner_id
+		  LEFT JOIN sp3_team t ON ra.principal_type = 'team' AND t.id = ra.principal_id
+		 WHERE ra.workspace_id = $1
+		 ORDER BY ra.role, ra.principal_type, principal_name`, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +337,8 @@ func (r *Repository) ListRoleAssignments(ctx context.Context, workspaceID int64)
 	for rows.Next() {
 		var ra RoleAssignment
 		if err := rows.Scan(&ra.ID, &ra.WorkspaceID, &ra.Role, &ra.PrincipalType,
-			&ra.PrincipalID, &ra.GrantedAt, &ra.GrantedBy); err != nil {
+			&ra.PrincipalID, &ra.GrantedAt, &ra.GrantedBy,
+			&ra.PrincipalName, &ra.PrincipalUsername); err != nil {
 			return nil, err
 		}
 		out = append(out, ra)

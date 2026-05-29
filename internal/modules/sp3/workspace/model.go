@@ -50,13 +50,20 @@ type RoleAssignment struct {
 	Role          string    `json:"role"`
 	PrincipalType string    `json:"principal_type"` // "user" or "team"
 	PrincipalID   int64     `json:"principal_id"`
-	GrantedAt     time.Time `json:"granted_at"`
-	GrantedBy     *int64    `json:"granted_by,omitempty"`
+	// PrincipalName is the display name resolved for the principal: the user's
+	// full name (or username) for principal_type='user', or the team name for
+	// 'team'. Empty if the principal can't be resolved.
+	PrincipalName     string    `json:"principal_name"`
+	PrincipalUsername string    `json:"principal_username,omitempty"`
+	GrantedAt         time.Time `json:"granted_at"`
+	GrantedBy         *int64    `json:"granted_by,omitempty"`
 }
 
 type Member struct {
 	WorkspaceID int64     `json:"workspace_id"`
 	UserID      int64     `json:"user_id"`
+	Username    string    `json:"username"`
+	FullName    string    `json:"full_name"`
 	AddedAt     time.Time `json:"added_at"`
 	AddedBy     *int64    `json:"added_by,omitempty"`
 }
